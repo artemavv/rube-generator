@@ -13,9 +13,14 @@
  */
 import { dominoes } from './dominoes.js';
 import { bell, cup } from './endings.js';
+import { bucket, car, elevator, gate, lever, pulley, seesaw, spring } from './mechanical.js';
 import { step, switchback, waves, zigzag } from './tracks.js';
 
 export { start } from './start.js';
-// Listed twice = tried twice as often. Dominoes are wide, so they rarely fit.
-export const MIDDLES = [step, waves, switchback, zigzag, dominoes, dominoes, dominoes];
+export const MIDDLES = [
+  step, waves, switchback, zigzag, dominoes,
+  seesaw, lever, spring, gate, bucket, car, pulley, elevator,
+];
+/** What the generator draws from: wide modules rarely fit, so try them more. */
+export const MIDDLE_POOL = [...MIDDLES, waves, dominoes, dominoes, car, car, spring];
 export const ENDINGS = [cup, bell];

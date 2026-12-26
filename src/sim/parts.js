@@ -3,6 +3,7 @@
 // mirror and move it, which space it takes up, and how to build its physics.
 import { Box, Chain, Circle, Polygon, RevoluteJoint, Vec2 } from 'planck';
 import { offset } from '../geometry.js';
+import { mechanisms } from './mechanisms.js';
 
 export const TRACK_THICKNESS = 0.16;
 export const MARBLE_RADIUS = 0.17;
@@ -18,7 +19,7 @@ const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y
 /** Moves a part from module coordinates (travelling towards +x) to the world. */
 export function placePart(part, { x, y, dir }) {
   const at = ([px, py]) => [x + dir * px, y + py];
-  const placed = { ...part };
+  const placed = { ...part, dir };
   if (part.points) placed.points = part.points.map(at);
   if (part.side && dir < 0) placed.side = part.side === 'left' ? 'right' : 'left';
   if (part.x !== undefined) [placed.x, placed.y] = at([part.x, part.y]);
@@ -27,6 +28,7 @@ export function placePart(part, { x, y, dir }) {
 
 /** The space a part occupies, as closed polylines. */
 export function partOutline(part) {
+  if (mechanisms[part.type]) return mechanisms[part.type].outline(part);
   const { x, y } = part;
   switch (part.type) {
     case 'track': {
@@ -66,12 +68,12 @@ const builders = {
   },
 
   // `waiting` marbles sit still until something pushes them.
-  marble(sim, { x, y, color, waiting = false }) {
+  marble(sim, { x, y, color, waiting = false, speed = 0 }) {
     const { noise } = sim;
     const body = sim.addMover(
       {
         position: new Vec2(x + (waiting ? 0 : noise.range(-0.02, 0.02)), y),
-        linearVelocity: new Vec2(waiting ? 0 : noise.range(-0.05, 0.05), 0),
+        linearVelocity: new Vec2(waiting ? 0 : speed + noise.range(-0.05, 0.05), 0),
         angularDamping: noise.range(0.2, 0.35), // stands in for rolling resistance
         bullet: true,
       },
@@ -114,10 +116,8 @@ const builders = {
     ]) {
       body.createFixture({ shape, density: 0.8, friction: 0.2, restitution: 0.3 });
     }
-    sim.world.createJoint(new RevoluteJoint({}, sim.world.createBody(), body, anchor));
-    sim.world.on('begin-contact', (contact) => {
-      const pair = [contact.getFixtureA().getBody(), contact.getFixtureB().getBody()];
-      if (!pair.includes(body) || !pair.some((b) => sim.marbles.includes(b))) return;
+    sim.world.createJoint(new RevoluteJoint({}, sim.ground, body, anchor));
+    sim.onTouch(body, () => {
       sim.emit('ring', { x, y: y - 0.5 });
       if (sim.finishStep === null) sim.emit('finish');
     });
@@ -142,6 +142,9 @@ const builders = {
 
 export function buildParts(sim, parts) {
   // Goals watch the marbles, so they are built last.
-  for (const part of parts) if (part.type !== 'goal') builders[part.type](sim, part);
+  for (const part of parts) {
+    if (part.type === 'goal') continue;
+    (mechanisms[part.type]?.build ?? builders[part.type])(sim, part);
+  }
   for (const part of parts) if (part.type === 'goal') builders.goal(sim, part);
 }

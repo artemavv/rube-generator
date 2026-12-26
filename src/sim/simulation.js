@@ -27,6 +27,8 @@ export class Simulation {
     this.movers = []; // { body, look }, in recorder order
     this.marbles = []; // bodies, for the parts that react to marbles
     this.starters = []; // bodies that set off at time zero
+    this.overlays = []; // ropes, springs and pins, drawn over the bodies
+    this.ground = this.world.createBody(); // what hinges and slides attach to
     this.hooks = [];
     this.events = []; // { step, type, ... } in time order
     this.step = 0;
@@ -69,6 +71,16 @@ export class Simulation {
   /** Runs after every physics step. */
   onStep(hook) {
     this.hooks.push(hook);
+  }
+
+  /** Calls back when a marble starts touching the body. */
+  onTouch(body, callback) {
+    this.world.on('begin-contact', (contact) => {
+      const a = contact.getFixtureA().getBody();
+      const b = contact.getFixtureB().getBody();
+      const other = a === body ? b : b === body ? a : null;
+      if (this.marbles.includes(other)) callback();
+    });
   }
 
   emit(type, data = {}) {

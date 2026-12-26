@@ -1,16 +1,16 @@
 import { boundsOf, closerThan } from '../geometry.js';
-import { ENDINGS, MIDDLES, start } from '../modules/index.js';
+import { ENDINGS, MIDDLE_POOL, start } from '../modules/index.js';
 import { Rng } from '../rng.js';
 import { buildParts, partOutline, placePart } from '../sim/parts.js';
 
-const MARBLE_COLORS = ['#c0392b', '#2471a3', '#1e8449', '#7d3c98', '#d68910', '#148f77'];
+const COLORS = ['#c0392b', '#2471a3', '#1e8449', '#7d3c98', '#d68910', '#148f77'];
 const HALF_WIDTH = 7.5; // machines wind down the page inside this column
 const MIN_GAP = 0.42; // between stages: lets a marble (0.34 wide) through
 const JOINT_GAP = 0.2; // between a stage and the one feeding it
 const PATH_GAP = 0.2; // between a marble's flight path and other stages
 const TRIES_PER_STAGE = 14;
 const TRIES_PER_LAYOUT = 600;
-const TARGET_SECONDS = [15, 40];
+const TARGET_SECONDS = [15, 36];
 
 /** Where the marble's centre may fly after leaving a port. */
 function flightPaths({ x, y, dir, speed }) {
@@ -20,7 +20,7 @@ function flightPaths({ x, y, dir, speed }) {
 }
 
 /** Places a module at a port, or returns null if it doesn't fit there. */
-function placeStage(module, rng, port, stages) {
+export function placeStage(module, rng, port, stages) {
   const plan = module.plan(rng, port);
   const parts = plan.parts.map((part) => placePart(part, port));
   const solids = parts.map(partOutline).filter(Boolean);
@@ -60,7 +60,7 @@ function layOut(rng) {
     const port = stages[stages.length - 1].out;
     const atTarget = seconds + 2 >= target;
     for (let i = 0; i < TRIES_PER_STAGE && triesLeft-- > 0; i++) {
-      const module = atTarget ? ending : rng.pick(MIDDLES);
+      const module = atTarget ? ending : rng.pick(MIDDLE_POOL);
       // Three of the same in a row is dull.
       if (stages.slice(-2).filter((s) => s.name === module.name).length === 2) continue;
       if (module.accepts && !module.accepts(port)) continue;
@@ -85,7 +85,9 @@ export function generateMachine(seed) {
 
   const looks = root.fork('looks');
   const parts = stages.flatMap((stage) => stage.parts);
-  for (const part of parts) if (part.type === 'marble') part.color = looks.pick(MARBLE_COLORS);
+  for (const part of parts) {
+    if (part.type === 'marble' || part.type === 'car') part.color = looks.pick(COLORS);
+  }
 
   return {
     stages,

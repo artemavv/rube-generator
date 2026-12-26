@@ -37,10 +37,79 @@ export class Renderer {
       this[look.kind](look);
       g.restore();
     });
+    for (const overlay of sim.overlays) this[overlay.kind](overlay, sim, frame);
     for (const event of sim.events) {
       const age = (frame - event.step) / STEP_HZ;
       if (event.type === 'ring' && age >= 0 && age < 1) this.soundWaves(event, age);
     }
+  }
+
+  /** World position of a point fixed to a moving body. */
+  anchor(sim, frame, { mover, local: [lx, ly] }) {
+    const { x, y, angle } = sim.recorder.pose(mover, frame, this.pose);
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    return [x + lx * c - ly * s, y + lx * s + ly * c];
+  }
+
+  // Overlays connect or decorate bodies, and are drawn in world coordinates.
+
+  rope({ wheels, from, to }, sim, frame) {
+    const { g } = this;
+    const [ax, ay] = this.anchor(sim, frame, from);
+    const [bx, by] = this.anchor(sim, frame, to);
+    const first = wheels[0];
+    const last = wheels[wheels.length - 1];
+    for (const { x, y, r } of wheels) this.pulleyWheel(x, y, r);
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(from.topX, first.y);
+    // Over the top of the wheels, from one side to the other.
+    const ltr = to.topX > from.topX;
+    const quarter = Math.PI / 2;
+    g.arc(first.x, first.y, first.r, ltr ? Math.PI : 0, quarter, ltr);
+    g.arc(last.x, last.y, last.r, quarter, ltr ? 0 : Math.PI, ltr);
+    g.lineTo(bx, by);
+    g.strokeStyle = '#5b4a36';
+    g.lineWidth = 0.035;
+    g.stroke();
+  }
+
+  pulleyWheel(x, y, r) {
+    const { g } = this;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = '#d3d8dc';
+    g.fill();
+    g.strokeStyle = '#5f6970';
+    g.lineWidth = 0.03;
+    g.stroke();
+    this.pin({ x, y });
+  }
+
+  pin({ x, y }) {
+    const { g } = this;
+    g.beginPath();
+    g.arc(x, y, 0.05, 0, Math.PI * 2);
+    g.fillStyle = '#4a5258';
+    g.fill();
+  }
+
+  coil({ x, y, to }, sim, frame) {
+    const { g } = this;
+    const [end] = this.anchor(sim, frame, to);
+    const turns = 7;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let i = 0; i < turns * 2; i++) {
+      g.lineTo(x + ((end - x) * (i + 0.5)) / (turns * 2), y + (i % 2 ? 0.12 : -0.12));
+    }
+    g.lineTo(end, y);
+    g.strokeStyle = '#7b858c';
+    g.lineWidth = 0.035;
+    g.lineJoin = 'round';
+    g.stroke();
+    g.fillStyle = '#4a5258';
+    g.fillRect(x - 0.03, y - 0.18, 0.06, 0.36);
   }
 
   soundWaves({ x, y }, age) {
@@ -82,6 +151,46 @@ export class Renderer {
     g.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     g.lineWidth = 0.02;
     g.stroke();
+  }
+
+  // Material is 'wood', 'metal' or a plain colour.
+  shape({ polygons, material }) {
+    const { g } = this;
+    const fill = { wood: this.wood, metal: '#a9b3ba' }[material] ?? material;
+    const line = { wood: '#7a4a21', metal: '#5f6970' }[material] ?? '#2b2b2b';
+    const trace = () => {
+      g.beginPath();
+      for (const points of polygons) {
+        points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+      }
+    };
+    trace();
+    // Outline first, fill on top, so that no seams show between the pieces.
+    g.strokeStyle = line;
+    g.lineWidth = 0.05;
+    g.lineJoin = 'round';
+    g.stroke();
+    for (const points of polygons) {
+      g.beginPath();
+      for (const [x, y] of points) g.lineTo(x, y);
+      g.fillStyle = fill;
+      g.fill();
+    }
+  }
+
+  wheel({ radius }) {
+    const { g } = this;
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.fillStyle = '#26282a';
+    g.fill();
+    g.beginPath();
+    g.arc(0, 0, radius * 0.5, 0, Math.PI * 2);
+    g.fillStyle = '#d3d8dc';
+    g.fill();
+    g.fillStyle = '#5f6970'; // off-centre, so the turning shows
+    g.fillRect(-radius * 0.08, 0, radius * 0.16, radius * 0.48);
   }
 
   domino({ width, height }) {
