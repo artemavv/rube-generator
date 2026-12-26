@@ -6,7 +6,7 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
-  body { font: 15px/1.2 system-ui, sans-serif; color: #2b2118; }
+  body { font: 15px/1.2 system-ui, sans-serif; color: #333; }
   #stage { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #stage.dragging { cursor: grabbing; }
   header {
@@ -15,26 +15,29 @@
   }
   .bar {
     pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
-    background: #fff; border: 1px solid #d8c9b6; border-radius: 10px; white-space: nowrap;
+    background: #fff; border: 1px solid #333; white-space: nowrap;
   }
   label { padding-left: 4px; }
   button, input {
     font: inherit; color: inherit; height: 36px; padding: 0 14px;
-    border: 1px solid #c9b59c; border-radius: 6px; background: #fff;
+    border: 1px solid #333; background: #fff;
   }
   input { width: 140px; padding: 0 10px; }
   button { cursor: pointer; }
-  button:hover:enabled { background: #f7efe4; }
+  button:hover:enabled { background: #e4f3ed; }
   button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: #7a4a21; border-color: #7a4a21; color: #fff; }
-  button.primary:hover:enabled { background: #633a17; }
-  :focus-visible { outline: 3px solid #e0a458; outline-offset: 1px; }
+  button.dark { background: #333; color: #fff; }
+  button.dark:hover:enabled { background: #4d4d4d; }
+  button.primary { background: #4aab84; border-color: #4aab84; }
+  button.primary:hover:enabled { background: #62bd98; }
+  :focus-visible { outline: 3px solid #4aab84; outline-offset: 1px; }
   #play { min-width: 82px; }
   #sound { min-width: 104px; }
   #time { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
-  #attempt { padding: 0 4px; color: #6d5a46; }
-  #outcome { min-width: 66px; font-weight: 600; color: #a5341f; }
-  #outcome[data-outcome=finish] { color: #1e7a42; }
+  #attempt { padding: 0 4px; color: #333; }
+  #outcome { min-width: 78px; padding: 6px 8px; font-weight: 600; text-align: center; }
+  #outcome[data-outcome=finish] { background: #4aab84; }
+  #outcome[data-outcome=stall] { background: #333; color: #fff; }
 </style>
 </head>
 <body>
@@ -43,12 +46,13 @@
   <form id="seed-form" class="bar">
     <label for="seed">Seed</label>
     <input id="seed" type="number" step="1" min="0" max="999999999" value="1" required>
-    <button class="primary">Generate</button>
+    <button class="dark">Generate</button>
+    <button type="button" id="random" title="Generate a machine from a random seed">Random</button>
+    <button type="button" id="play" class="primary" title="Start or pause (Space)">Start</button>
   </form>
   <div class="bar">
     <button id="reset" title="Reset (R)">Reset</button>
     <button id="back" title="Back 5 seconds (←)">−5 s</button>
-    <button id="play" class="primary" title="Start or pause (Space)">Start</button>
     <button id="forward" title="Forward 5 seconds (→)">+5 s</button>
     <button id="fit" title="Show the whole machine (F)">Fit view</button>
     <button id="sound" title="Turn sound on or off (M)">Sound: on</button>

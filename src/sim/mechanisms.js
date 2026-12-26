@@ -4,10 +4,12 @@
 import { Circle, Polygon, PrismaticJoint, PulleyJoint, RevoluteJoint, Vec2 } from 'planck';
 
 const RAD = Math.PI / 180;
+const SHUT = 32 * RAD; // resting tilt of the seesaw gate
 const MARBLE_MASS = 0.227;
+export const MARBLE_CATEGORY = 2; // collision bit that only marbles have
 
 /** How often a mechanism is seized. Raise it to make more runs fail. */
-const JAM_CHANCE = 0.12;
+const JAM_CHANCE = 0.06;
 
 /**
  * Friction in a moving joint, drawn anew for every attempt. `limit` is roughly
@@ -25,6 +27,12 @@ const sweep = ({ x, y, dir }, x0, y0, x1, y1) => {
   return [...corners, corners[0]];
 };
 
+/** Rotates points by some degrees. */
+const turned = (degrees) => ([x, y]) => {
+  const [c, s] = [Math.cos(degrees * RAD), Math.sin(degrees * RAD)];
+  return [x * c - y * s, x * s + y * c];
+};
+
 function area(points) {
   let sum = 0;
   points.forEach(([x, y], i) => {
@@ -35,7 +43,7 @@ function area(points) {
 }
 
 /** A moving body made of convex polygons, with a total mass in marble units. */
-function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4, ghost = false, look, ...def }) {
+function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4, mask = 0xffff, look, ...def }) {
   const shapes = polygons.map((points) => points.map(([px, py]) => [px * dir, py]));
   const body = sim.addMover(
     { position: new Vec2(x, y), ...def },
@@ -48,7 +56,7 @@ function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4,
       density,
       friction: friction * sim.noise.range(0.92, 1.08),
       restitution: 0.1,
-      filterMaskBits: ghost ? 0 : 0xffff, // ghosts pass through everything
+      filterMaskBits: mask, // what it collides with
     });
   }
   return body;
@@ -111,21 +119,44 @@ export const mechanisms = {
     },
   },
 
-  // (x, y) is the pivot. A marble in the pan lifts the peg at the far end.
+  // (x, y) is the pivot. A marble in the pan lifts the peg at the far end. A
+  // `wide` one has room for a domino, and a block to balance the longer arm.
   lever: {
-    outline: (p) => sweep(p, -1.3, -0.6, 1.5, 0.5),
+    outline: (p) => sweep(p, p.wide ? -1.77 : -1.3, -0.65, 1.5, 0.55),
     build(sim, p) {
+      const [outer, inner] = p.wide ? [-1.75, -0.65] : [-1.28, -0.52];
       const arm = addBody(
         sim, p,
         [
-          box(-1.28, -0.04, 1.34, 0.04),
-          box(-1.28, 0.04, -1.22, 0.5),
-          box(-0.52, 0.04, -0.46, 0.42),
+          box(outer, -0.04, 1.34, 0.04),
+          box(outer, 0.04, outer + 0.06, 0.5),
+          box(inner, 0.04, inner + 0.06, 0.42),
           box(1.26, -0.55, 1.34, -0.04),
+          ...(p.wide ? [box(1, 0.04, 1.34, 0.3)] : []),
         ],
-        { mass: 1.5, material: 'wood', angularDamping: 1 },
+        { mass: 1.8, material: 'wood', angularDamping: 1 },
       );
-      hinge(sim, arm, p, 0, 21, stickiness(sim, 3.5));
+      hinge(sim, arm, p, 0, 21, stickiness(sim, p.wide ? 1.2 : 3.5));
+    },
+  },
+
+  // (x, y) is the pivot. The low far end shuts in a marble waiting beneath it;
+  // a marble landing in the raised pan turns the plank and lets that one out.
+  seesawGate: {
+    outline: (p) => sweep(p, -1.72, -0.85, 1.5, 1.35),
+    build(sim, p) {
+      const at = (d, h) => [
+        d * Math.cos(SHUT) + h * Math.sin(SHUT),
+        -d * Math.sin(SHUT) + h * Math.cos(SHUT),
+      ];
+      const bar = (d0, h0, d1, h1) => [at(d0, h0), at(d1, h0), at(d1, h1), at(d0, h1)];
+      const plank = addBody(
+        sim, p,
+        [bar(-1.5, -0.04, 1.5, 0.04), [at(-1.5, 0), at(-1.44, 0), at(-1.64, 0.5), at(-1.7, 0.5)], bar(-0.86, 0.04, -0.8, 0.5), bar(1, 0.04, 1.5, 0.28)],
+        // Its tip would catch in the track, so it only touches marbles.
+        { mass: 2.2, material: 'wood', friction: 0.2, mask: MARBLE_CATEGORY, angularDamping: 0.8 },
+      );
+      hinge(sim, plank, p, 0, 50, stickiness(sim, 3));
     },
   },
 
@@ -177,18 +208,22 @@ export const mechanisms = {
     },
   },
 
-  // A basket (x, y) sinks under a marble and pulls up a gate at (gateX, gateY).
+  // A basket (x, y) sinks under a marble and pulls up a gate, `gateX` across
+  // and `gateY` up from it. A `yoke` is a gate that shuts in two marbles.
   hoist: {
-    outline: (p) => sweep(p, -0.45, -0.7, 1.45, 0.6),
+    outline: (p) => sweep(p, -0.45, Math.min(-0.7, p.gateY - 0.26), p.gateX + (p.yoke ? 0.52 : 0.06), 0.62),
     build(sim, p) {
-      const { x, y, dir, lift } = p;
+      const { x, y, dir, lift, gateX } = p;
       const basket = addBody(
         sim, p,
         [box(-0.42, -0.06, 0.42, 0), box(-0.42, 0, -0.36, 0.55), box(0.36, 0, 0.42, 0.52)],
         { mass: 0.7, material: 'wood', linearDamping: 1, fixedRotation: true },
       );
-      const gateAt = { x: x + dir * 1.4, y: y + p.gateY, dir };
-      const gate = addBody(sim, gateAt, [box(-0.045, -0.25, 0.045, 0.25)], {
+      const gateAt = { x: x + dir * gateX, y: y + p.gateY, dir };
+      const blades = p.yoke
+        ? [box(-0.5, 0.17, 0.5, 0.25), box(-0.5, -0.25, -0.41, 0.17), box(0.41, -0.25, 0.5, 0.17)]
+        : [box(-0.045, -0.25, 0.045, 0.25)];
+      const gate = addBody(sim, gateAt, blades, {
         mass: 1.15, material: 'metal', friction: 0.1, linearDamping: 1, fixedRotation: true,
       });
       const up = new Vec2(0, 1);
@@ -196,7 +231,7 @@ export const mechanisms = {
       slide(sim, gate, up, 0, lift);
       rope(sim, basket, [dir * 0.42, 0.35], gate, [0, 0.25], [
         { x: x + dir * 0.57, y: y + 0.45, r: 0.15 },
-        { x: x + dir * 1.25, y: y + 0.45, r: 0.15 },
+        { x: x + dir * (gateX - 0.15), y: y + 0.45, r: 0.15 },
       ]);
     },
   },
@@ -221,35 +256,63 @@ export const mechanisms = {
     },
   },
 
-  // A compressed spring whose plunger faces +x at (x, y). A touch releases it.
+  // A compressed spring whose plunger faces +x at (x, y), or `tilt` degrees
+  // upwards from there. It goes off `delay` seconds after a marble touches it.
   spring: {
-    outline: (p) => sweep(p, -0.75, -0.2, p.stroke, 0.2),
+    outline: (p) => {
+      const at = turned(p.tilt ?? 0);
+      const points = box(-0.75, -0.2, p.stroke, 0.2).map(at).map(([px, py]) => [p.x + p.dir * px, p.y + py]);
+      return [...points, points[0]];
+    },
     build(sim, p) {
-      const { x, y, dir, stroke, stiffness } = p;
-      const plunger = addBody(sim, p, [box(-0.1, -0.16, 0, 0.16)], {
+      const { x, y, dir, stroke, stiffness, tilt = 0, delay = 0 } = p;
+      const at = turned(tilt);
+      const [ax, ay] = at([1, 0]);
+      const axis = new Vec2(dir * ax, ay);
+      const plunger = addBody(sim, p, [box(-0.1, -0.16, 0, 0.16).map(at)], {
         mass: 0.6, material: 'metal', friction: 0.05, fixedRotation: true,
       });
-      const joint = slide(sim, plunger, new Vec2(dir, 0), 0, stroke, {
+      const joint = slide(sim, plunger, axis, 0, stroke, {
         enableMotor: true, motorSpeed: -0.1, maxMotorForce: 50,
       });
       const power = stiffness - stickiness(sim, stiffness * 0.33);
-      let released = false;
+      let releaseAt = Infinity;
       sim.onTouch(plunger, () => {
-        if (released) return;
-        released = true;
-        sim.emit('spring', { x, y });
+        if (releaseAt === Infinity) releaseAt = sim.step + delay * 120;
       });
+      let released = false;
       sim.onStep(() => {
-        if (!released) return;
-        joint.enableMotor(false);
+        if (sim.step < releaseAt) return;
+        if (!released) {
+          released = true;
+          joint.enableMotor(false);
+          sim.emit('spring', { x, y });
+        }
         // Pushes hardest when fully compressed, and keeps a little pressure at the end.
         const force = power * (stroke * 1.15 - joint.getJointTranslation());
-        plunger.applyForceToCenter(new Vec2(dir * force, 0), true);
+        plunger.applyForceToCenter(new Vec2(axis.x * force, axis.y * force), true);
       });
       sim.overlays.push({
-        kind: 'coil', x: x - dir * 0.7, y,
-        to: { mover: sim.movers.length - 1, local: [-dir * 0.1, 0] },
+        kind: 'coil', x: x - axis.x * 0.7, y: y - axis.y * 0.7,
+        to: { mover: sim.movers.length - 1, local: [-axis.x * 0.1, -axis.y * 0.1] },
       });
+    },
+  },
+
+  // A hammer standing on its pivot at (x, y), leaning back a little. Once
+  // nudged over it swings right round, and hits what waits at the bottom.
+  hammer: {
+    outline: (p) => sweep(p, -0.3, -1.24, 1.24, 1.24),
+    build(sim, p) {
+      const lean = 5 * RAD;
+      const tip = ([x, y]) => [x * Math.cos(lean) - y * Math.sin(lean), x * Math.sin(lean) + y * Math.cos(lean)];
+      const hammer = addBody(
+        sim, p,
+        [box(-0.03, -0.05, 0.03, 0.98).map(tip), box(-0.18, 0.98, 0.18, 1.22).map(tip)],
+        // It swings in front of the tracks, and only touches marbles.
+        { mass: 0.5, material: 'metal', mask: MARBLE_CATEGORY, angularDamping: 0.3 },
+      );
+      hinge(sim, hammer, p, -270, 0, stickiness(sim, 0.6));
     },
   },
 
@@ -302,12 +365,12 @@ export const mechanisms = {
         [[[0, 0], [0.45, 0], [0.45, 0.23], [0, 0.23]], [[0, 0.23], [0.45, 0.23], [0.45, 0.46], [0, 0.46]],
           [[0.45, 0], [0.7, 0], [0.45, 0.23]], [[0.45, 0.46], [0.7, 0.46], [0.45, 0.23]]],
         {
-          mass: 0.5, ghost: true, fixedRotation: true, linearDamping: 2,
+          mass: 0.5, mask: 0, fixedRotation: true, linearDamping: 2,
           look: { kind: 'flag', dir, color: p.color },
         },
       );
       const weight = addBody(sim, { x: pole - dir * 0.1, y: top - 0.25, dir }, [box(-0.08, -0.15, 0.08, 0.15)], {
-        mass: 1.5, material: 'metal', ghost: true, fixedRotation: true, linearDamping: 2,
+        mass: 1.5, material: 'metal', mask: 0, fixedRotation: true, linearDamping: 2,
       });
       const up = new Vec2(0, 1);
       const latch = slide(sim, weight, up, -rise, 0, brake(100));

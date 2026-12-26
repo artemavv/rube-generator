@@ -112,3 +112,66 @@ export const zigzag = {
     return { parts, out, duration: 1 + slats * 1.1 };
   },
 };
+
+/** A flight of steps that the marble hops down. */
+export const stairs = {
+  name: 'stairs',
+  plan(rng) {
+    const steps = rng.pick([4, 5, 6, 7]);
+    const tread = rng.range(0.5, 0.65);
+    const riser = rng.range(0.2, 0.28);
+    const lean = 0.04; // each tread slopes a little, so that no marble stops
+    let [x, y] = [1, -0.75];
+    const points = [[-0.4, -0.55], [x, y]];
+    for (let i = 0; i < steps; i++) {
+      points.push([x, y - riser], [x + tread, y - riser - lean]);
+      x += tread;
+      y -= riser + lean;
+    }
+    x += 0.5;
+    y -= 0.07;
+    points.push([x, y]);
+    return {
+      parts: [{ type: 'track', side: 'right', points }],
+      out: { x, y, dir: 1, speed: [1, 2.8] },
+      duration: 1.5 + steps * 0.3,
+    };
+  },
+};
+
+/**
+ * A gap in the track, one marble wide and one to three deep. The first marbles
+ * fall in and fill it, and the ones behind roll on over the top.
+ */
+export const gap = {
+  name: 'gap',
+  accepts: ({ marbles }) => marbles >= 2,
+  plan(rng, port) {
+    const most = Math.min(3, port.marbles - 1);
+    const holds = rng.pick([1, most, most]);
+    const wall = 2.4;
+    const radius = 0.8;
+    const slope = 0.16;
+    const curve = arc(wall - radius, -0.7, radius, 0, (Math.atan(slope) * 180) / Math.PI - 90);
+    const [bx, by] = curve[curve.length - 1];
+    const near = bx - 0.8;
+    const nearY = by - slope * 0.8;
+    const far = near - 0.39;
+    const bottom = nearY - holds * 0.34;
+    const farY = nearY - 0.07;
+    const end = far - rng.range(1.2, 2.2);
+    const y = farY - 0.16 * (far - end);
+    return {
+      parts: [{
+        type: 'track',
+        side: 'left',
+        points: [
+          [wall, 0.5], ...curve, [near, nearY], [near, bottom], [far, bottom], [far, farY], [end, y],
+        ],
+      }],
+      out: { x: end, y, dir: -1, speed: [1, 2.2], marbles: port.marbles - holds, strays: true },
+      duration: 3.5,
+      holds,
+    };
+  },
+};

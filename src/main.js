@@ -28,6 +28,12 @@ $('seed-form').addEventListener('submit', (e) => {
   $('seed').blur();
 });
 
+$('random').addEventListener('click', () => {
+  const seed = 1 + Math.floor(Math.random() * 999999);
+  $('seed').value = seed;
+  generate(String(seed));
+});
+
 const actions = {
   play: () => {
     sound.unlock();

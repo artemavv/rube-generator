@@ -8,20 +8,24 @@ import { buildParts } from '../src/sim/parts.js';
 import { Simulation, STEP_HZ } from '../src/sim/simulation.js';
 
 /**
- * Sends one marble in (or none, if speed is 0); reports when and how fast a marble leaves, or for
- * an ending when it goes off. `exit` is null if that never happens.
+ * Sends in one marble, or two if the module needs a crowd, or none if speed is
+ * 0. Reports when and how fast a marble leaves, or when an ending goes off.
+ * `exit` is null if that never happens.
  */
 export function tryModule(module, speed, dir, variant) {
-  const port = { x: -1.5 * dir, y: 0, dir, speed: [speed, speed], marbles: 1 };
+  const marbles = module.accepts?.({ speed: [2, 2], marbles: 1 }) === false ? 2 : 1;
+  const port = { x: -1.5 * dir, y: 0, dir, speed: [speed, speed], marbles };
   const rng = new Rng(`${module.name}-${variant}`);
   const stage = placeStage(module, rng, port, []);
   if (!stage) return null;
   const { out } = stage;
-  const run = 0.6; // length of the level track leading in
-  const arrival = { type: 'marble', x: port.x - dir * (run - 0.1), y: 0.175, speed: speed * dir };
+  const run = 0.1 + marbles * 0.5; // length of the level track leading in
+  const arrivals = Array.from({ length: marbles }, (_, i) => (
+    { type: 'marble', x: port.x - dir * (0.5 + i * 0.5), y: 0.175, speed: speed * dir }
+  ));
   const parts = [
-    { type: 'track', side: dir > 0 ? 'right' : 'left', points: [[port.x - dir * run, 0], [port.x, 0]] },
-    ...(speed ? [arrival] : []),
+    { type: 'track', side: dir > 0 ? 'right' : 'left', points: [[port.x - dir * (run + 0.1), 0], [port.x, 0]] },
+    ...(speed ? arrivals : []),
     ...stage.parts,
   ];
   const result = { exit: null, exitSpeed: null, stage, parts };

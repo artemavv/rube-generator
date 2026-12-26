@@ -49,6 +49,9 @@ export function placeStage(module, rng, port, stages) {
     dir: port.dir * plan.out.dir,
     speed: plan.out.speed,
     marbles: plan.out.marbles ?? port.marbles,
+    // Extra marbles may slip through a gap. A stage that sends off marbles of
+    // its own keeps them back.
+    strays: plan.out.strays ?? (plan.out.marbles ? false : port.strays),
   };
   return { name: module.name, parts, solids, box, incoming, in: port, out, duration: plan.duration };
 }
@@ -64,7 +67,7 @@ function layOut(rng) {
     const port = stages[stages.length - 1].out;
     const atTarget = seconds + 2 >= target;
     for (let i = 0; i < TRIES_PER_STAGE && triesLeft-- > 0; i++) {
-      const crowd = port.marbles > 1;
+      const crowd = port.marbles > 1 || port.strays;
       const module = !atTarget ? rng.pick(MIDDLE_POOL) : crowd ? rng.pick(RELAYS) : ending;
       // Three of the same in a row is dull.
       if (stages.slice(-2).filter((s) => s.name === module.name).length === 2) continue;

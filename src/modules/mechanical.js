@@ -1,26 +1,25 @@
 // Modules built around a mechanism. See index.js for the coordinates.
 import { MARBLE_RADIUS } from '../sim/parts.js';
 
-const track = (...points) => ({ type: 'track', side: 'right', points });
-const SLOPE = 0.16;
+export const track = (...points) => ({ type: 'track', side: 'right', points });
+export const SLOPE = 0.16;
 
 /** A marble waiting on a slope of SLOPE, at a given height of the surface. */
-const waitingMarble = (x, surface) => ({
+export const waitingMarble = (x, surface) => ({
   type: 'marble', waiting: true, x, y: surface + MARBLE_RADIUS * 1.013 + 0.005,
 });
 
-/** One or two marbles in a row, the first of them held back at x. */
-function waitingRow(rng, x, surface) {
-  const count = rng.pick([1, 2, 2, 2]);
+/** Marbles in a row, the first of them held back at x. */
+function waitingRow(count, x, surface) {
   const spacing = MARBLE_RADIUS * 2 + 0.01;
   return Array.from({ length: count }, (_, i) => waitingMarble(x - i * spacing, surface(x - i * spacing)));
 }
 
-const single = ({ marbles }) => marbles === 1;
+export const single = ({ marbles }) => marbles === 1;
 
 /** Catches a marble at any speed and drops it straight down at DROP_X. */
-const DROP_X = 1.1;
-const funnel = () => [
+export const DROP_X = 1.1;
+export const funnel = () => [
   track([-0.3, -0.55], [0.84, -1.15]),
   { type: 'track', side: 'left', points: [[2.3, 0.5], [2.3, -0.5], [1.36, -1.15]] },
 ];
@@ -53,9 +52,9 @@ export const lever = {
     const pegX = pivot.x + 1.26;
     const surface = (x) => floor - SLOPE * (x - pegX);
     const end = pegX + rng.range(1, 2.2);
-    const start = pivot.x + 0.45;
+    const start = pivot.x + 0.15;
     const marbleX = pegX - MARBLE_RADIUS - 0.01;
-    const waiting = waitingRow(rng, marbleX, surface);
+    const waiting = waitingRow(rng.pick([1, 2, 3, 3]), marbleX, surface);
     return {
       parts: [
         ...funnel(),
@@ -143,17 +142,17 @@ export const pulley = {
   plan(rng) {
     const basket = { x: DROP_X, y: -2 };
     const gateX = basket.x + 1.4;
-    const floor = -2.76;
+    const floor = -3.2; // leaves room for the row under the sunken basket
     const surface = (x) => floor - SLOPE * (x - gateX);
-    const start = gateX - 0.8;
+    const start = gateX - 1.5;
     const end = gateX + rng.range(1, 2.2);
     const marbleX = gateX - 0.045 - MARBLE_RADIUS - 0.01;
-    const waiting = waitingRow(rng, marbleX, surface);
+    const waiting = waitingRow(rng.pick([1, 2, 3, 4, 4]), marbleX, surface);
     return {
       parts: [
         ...funnel(),
         track([start, surface(start)], [end, surface(end)]),
-        { type: 'hoist', ...basket, gateY: floor + 0.27 - basket.y, lift: 0.5 },
+        { type: 'hoist', ...basket, gateX: 1.4, gateY: floor + 0.27 - basket.y, lift: 0.5 },
         ...waiting,
       ],
       out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: waiting.length },
@@ -165,6 +164,7 @@ export const pulley = {
 /** The marble rides a counterweighted platform down a shaft. */
 export const elevator = {
   name: 'elevator',
+  accepts: ({ marbles }) => marbles <= 2,
   plan(rng) {
     const travel = rng.range(1.2, 2.6);
     const top = -1.85;
@@ -235,6 +235,33 @@ export const chimes = {
       ],
       out: { x: length, y: surface(length), dir: 1, speed: [1.2, 2.6] },
       duration: 2.8,
+    };
+  },
+};
+
+/** A marble landing on one side turns the seesaw, letting out another below. */
+export const seesawGate = {
+  name: 'seesawGate',
+  accepts: single,
+  plan(rng) {
+    const pivot = { x: 1.78, y: -2.95 }; // the tilted pan opens right below the funnel
+    const tip = { x: 3.08, y: -3.84 }; // where the shut end meets the track
+    const surface = (x) => tip.y - SLOPE * (x - tip.x);
+    const start = 1.95;
+    const end = tip.x + rng.range(0.9, 2);
+    return {
+      parts: [
+        ...funnel(),
+        // A chute, so that the marble falls straight into the pan.
+        track([0.84, -1.42], [0.84, -1.95]),
+        { type: 'track', side: 'left', points: [[1.36, -1.42], [1.36, -1.95]] },
+        track([start, surface(start)], [end, surface(end)]),
+        { type: 'frame', points: [[pivot.x - 0.22, pivot.y - 0.6], [pivot.x, pivot.y], [pivot.x + 0.22, pivot.y - 0.6]] },
+        { type: 'seesawGate', ...pivot },
+        waitingMarble(2.16, surface(2.16)),
+      ],
+      out: { x: end, y: surface(end), dir: 1, speed: [1, 2.2], marbles: 1 },
+      duration: 3,
     };
   },
 };

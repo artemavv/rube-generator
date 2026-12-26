@@ -3,7 +3,7 @@
 // mirror and move it, which space it takes up, and how to build its physics.
 import { Box, Chain, Circle, Polygon, RevoluteJoint, Vec2 } from 'planck';
 import { offset } from '../geometry.js';
-import { mechanisms } from './mechanisms.js';
+import { MARBLE_CATEGORY, mechanisms } from './mechanisms.js';
 
 export const TRACK_THICKNESS = 0.16;
 export const MARBLE_RADIUS = 0.17;
@@ -35,8 +35,10 @@ export function partOutline(part) {
       const back = offset(part.points, TRACK_THICKNESS, part.side === 'left' ? 1 : -1);
       return [...part.points, ...back.reverse(), part.points[0]];
     }
-    case 'domino':
-      return rect(x - DOMINO.width / 2, y, x + DOMINO.width / 2, y + DOMINO.height);
+    case 'domino': {
+      const { width, height } = { ...DOMINO, ...part.size };
+      return rect(x - width / 2, y, x + width / 2, y + height);
+    }
     case 'marble':
       return rect(x - MARBLE_RADIUS, y - MARBLE_RADIUS, x + MARBLE_RADIUS, y + MARBLE_RADIUS);
     case 'bell':
@@ -86,14 +88,15 @@ const builders = {
       density: billiard ? 3.2 : 2.5,
       friction: 0.5,
       restitution: 0.3 * noise.range(0.9, 1.1),
+      filterCategoryBits: MARBLE_CATEGORY,
     });
     sim.marbles.push(body);
     if (!waiting) sim.starters.push(body);
   },
 
   // (x, y) is the middle of the base.
-  domino(sim, { x, y }) {
-    const { width, height } = DOMINO;
+  domino(sim, { x, y, size }) {
+    const { width, height } = { ...DOMINO, ...size };
     const body = sim.addMover(
       { position: new Vec2(x, y + height / 2) },
       { kind: 'domino', width, height },

@@ -98,20 +98,25 @@ export class Renderer {
 
   coil({ x, y, to }, sim, frame) {
     const { g } = this;
-    const [end] = this.anchor(sim, frame, to);
+    const [endX, endY] = this.anchor(sim, frame, to);
+    const length = Math.hypot(endX - x, endY - y);
     const turns = 7;
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.atan2(endY - y, endX - x));
     g.beginPath();
-    g.moveTo(x, y);
+    g.moveTo(0, 0);
     for (let i = 0; i < turns * 2; i++) {
-      g.lineTo(x + ((end - x) * (i + 0.5)) / (turns * 2), y + (i % 2 ? 0.12 : -0.12));
+      g.lineTo((length * (i + 0.5)) / (turns * 2), i % 2 ? 0.12 : -0.12);
     }
-    g.lineTo(end, y);
+    g.lineTo(length, 0);
     g.strokeStyle = '#7b858c';
     g.lineWidth = 0.035;
     g.lineJoin = 'round';
     g.stroke();
     g.fillStyle = '#4a5258';
-    g.fillRect(x - 0.03, y - 0.18, 0.06, 0.36);
+    g.fillRect(-0.03, -0.18, 0.06, 0.36);
+    g.restore();
   }
 
   soundWaves({ x, y }, age, size) {
@@ -170,6 +175,17 @@ export class Renderer {
     this.tracePath(outline);
     g.strokeStyle = '#7a4a21';
     g.lineWidth = 0.025;
+    g.lineJoin = 'round';
+    g.stroke();
+  }
+
+  barrel({ outline }) {
+    const { g } = this;
+    this.tracePath(outline);
+    g.fillStyle = '#5f6970';
+    g.fill();
+    g.strokeStyle = '#2f363b';
+    g.lineWidth = 0.03;
     g.lineJoin = 'round';
     g.stroke();
   }
