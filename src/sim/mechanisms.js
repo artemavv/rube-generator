@@ -119,8 +119,8 @@ export const mechanisms = {
         sim, p,
         [
           box(-1.28, -0.04, 1.34, 0.04),
-          box(-1.28, 0.04, -1.22, 0.36),
-          box(-0.52, 0.04, -0.46, 0.24),
+          box(-1.28, 0.04, -1.22, 0.5),
+          box(-0.52, 0.04, -0.46, 0.42),
           box(1.26, -0.55, 1.34, -0.04),
         ],
         { mass: 1.5, material: 'wood', angularDamping: 1 },
@@ -184,7 +184,7 @@ export const mechanisms = {
       const { x, y, dir, lift } = p;
       const basket = addBody(
         sim, p,
-        [box(-0.42, -0.06, 0.42, 0), box(-0.42, 0, -0.36, 0.35), box(0.36, 0, 0.42, 0.35)],
+        [box(-0.42, -0.06, 0.42, 0), box(-0.42, 0, -0.36, 0.55), box(0.36, 0, 0.42, 0.52)],
         { mass: 0.7, material: 'wood', linearDamping: 1, fixedRotation: true },
       );
       const gateAt = { x: x + dir * 1.4, y: y + p.gateY, dir };
