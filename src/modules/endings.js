@@ -7,9 +7,11 @@ export const cup = {
       parts: [
         {
           type: 'track',
+          look: 'cup',
           side: 'right',
-          points: [[left, floor + 0.9], [left, floor], [right, floor], [right, 0.3]],
+          points: [[left, floor + 0.9], [left + 0.08, floor], [right - 0.08, floor], [right, floor + 0.9]],
         },
+        { type: 'track', side: 'right', points: [[right, floor + 0.92], [right, 0.3]] },
         { type: 'goal', points: [[left, floor], [right, floor + 0.9]] },
       ],
       out: null,

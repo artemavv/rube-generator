@@ -60,3 +60,11 @@ test('reset starts a new attempt only once the run has begun', () => {
   assert.equal(p.attempt, 2);
   assert.equal(p.time, 0);
 });
+
+test('events are reported once, however playback is sliced', () => {
+  const sim = run('3', 1);
+  assert.ok(sim.events.length > 0);
+  const seen = [];
+  for (let f = 0; f < sim.step; f += 1.7) seen.push(...sim.eventsBetween(f, Math.min(f + 1.7, sim.step)));
+  assert.deepEqual(seen, sim.events);
+});

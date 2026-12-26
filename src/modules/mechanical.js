@@ -9,6 +9,15 @@ const waitingMarble = (x, surface) => ({
   type: 'marble', waiting: true, x, y: surface + MARBLE_RADIUS * 1.013 + 0.005,
 });
 
+/** One or two marbles in a row, the first of them held back at x. */
+function waitingRow(rng, x, surface) {
+  const count = rng.pick([1, 2, 2, 2]);
+  const spacing = MARBLE_RADIUS * 2 + 0.01;
+  return Array.from({ length: count }, (_, i) => waitingMarble(x - i * spacing, surface(x - i * spacing)));
+}
+
+const single = ({ marbles }) => marbles === 1;
+
 /** Catches a marble at any speed and drops it straight down at DROP_X. */
 const DROP_X = 1.1;
 const funnel = () => [
@@ -34,9 +43,10 @@ export const seesaw = {
   },
 };
 
-/** The marble weighs down one arm; the other lifts a peg off a second marble. */
+/** The marble weighs down one arm; the other lifts a peg off waiting ones. */
 export const lever = {
   name: 'lever',
+  accepts: single, // a second one would spill over
   plan(rng) {
     const pivot = { x: 2, y: -2 };
     const floor = pivot.y - 0.57; // surface height under the peg
@@ -45,15 +55,16 @@ export const lever = {
     const end = pegX + rng.range(1, 2.2);
     const start = pivot.x + 0.45;
     const marbleX = pegX - MARBLE_RADIUS - 0.01;
+    const waiting = waitingRow(rng, marbleX, surface);
     return {
       parts: [
         ...funnel(),
         track([start, surface(start)], [end, surface(end)]),
         { type: 'frame', points: [[pivot.x, pivot.y], [pivot.x, pivot.y - 1.1]] },
         { type: 'lever', ...pivot },
-        waitingMarble(marbleX, surface(marbleX)),
+        ...waiting,
       ],
-      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: 1 },
+      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: waiting.length },
       duration: 3,
     };
   },
@@ -82,7 +93,7 @@ export const gate = {
 /** A bucket that tips over when the marble lands in it. */
 export const bucket = {
   name: 'bucket',
-  accepts: ({ marbles }) => marbles === 1, // two side by side would balance it
+  accepts: single, // two side by side would balance it
   plan(rng) {
     const pivot = { x: DROP_X + 0.08, y: -2.2 };
     const floor = pivot.y - 1.15;
@@ -128,22 +139,24 @@ export const car = {
 /** The marble sinks in a basket, which pulls up a gate through a pulley. */
 export const pulley = {
   name: 'pulley',
+  accepts: single, // a second one would spill over
   plan(rng) {
     const basket = { x: DROP_X, y: -2 };
     const gateX = basket.x + 1.4;
     const floor = -2.76;
     const surface = (x) => floor - SLOPE * (x - gateX);
-    const start = gateX - 0.55;
+    const start = gateX - 0.8;
     const end = gateX + rng.range(1, 2.2);
     const marbleX = gateX - 0.045 - MARBLE_RADIUS - 0.01;
+    const waiting = waitingRow(rng, marbleX, surface);
     return {
       parts: [
         ...funnel(),
         track([start, surface(start)], [end, surface(end)]),
         { type: 'hoist', ...basket, gateY: floor + 0.27 - basket.y, lift: 0.5 },
-        waitingMarble(marbleX, surface(marbleX)),
+        ...waiting,
       ],
-      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: 1 },
+      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: waiting.length },
       duration: 3,
     };
   },
@@ -176,7 +189,7 @@ export const elevator = {
 /** A spring plunger shoots the marble up over a hill, regaining height. */
 export const spring = {
   name: 'spring',
-  accepts: ({ marbles }) => marbles === 1, // it can't launch the weight of two
+  accepts: single, // it can't launch the weight of two
   plan(rng) {
     const floor = -1.95;
     const rise = rng.range(0.6, 1);

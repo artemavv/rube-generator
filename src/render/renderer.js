@@ -9,7 +9,6 @@ export class Renderer {
     this.g = canvas.getContext('2d');
     this.balls = new Map(); // painted textures by colour or number
     this.wood = this.g.createPattern(woodTexture(), 'repeat');
-    this.wood.setTransform(new DOMMatrix().scale(1 / WOOD_PIXELS_PER_UNIT));
     this.pose = {};
   }
 
@@ -27,6 +26,7 @@ export class Renderer {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.camera.apply(g, this.pixelRatio);
+    this.alignGrain(0, 0, 0);
 
     for (const look of sim.statics) this[look.kind](look, sim, frame);
     sim.movers.forEach(({ look }, i) => {
@@ -34,7 +34,7 @@ export class Renderer {
       g.save();
       g.translate(x, y);
       g.rotate(angle);
-      this[look.kind](look);
+      this[look.kind](look, sim, frame, angle);
       g.restore();
     });
     for (const overlay of sim.overlays) this[overlay.kind](overlay, sim, frame);
@@ -131,28 +131,84 @@ export class Renderer {
 
   // One method per look.kind, drawing in the object's own coordinates.
 
-  track({ outline }) {
+  /** Points the wood grain along a direction, starting at (x, y). */
+  alignGrain(x, y, angle, along = 0) {
+    this.wood.setTransform(
+      new DOMMatrix()
+        .translate(x, y)
+        .rotate((angle * 180) / Math.PI)
+        .scale(1 / WOOD_PIXELS_PER_UNIT)
+        .translate(-along * WOOD_PIXELS_PER_UNIT, 0),
+    );
+  }
+
+  tracePath(points) {
     const { g } = this;
     g.beginPath();
-    for (const [x, y] of outline) g.lineTo(x, y);
+    for (const [x, y] of points) g.lineTo(x, y);
     g.closePath();
-    g.fillStyle = this.wood;
+  }
+
+  // An outline is the rolling surface followed by the back edge, reversed.
+  track({ outline }) {
+    const { g } = this;
+    this.tracePath(outline);
+    g.fillStyle = '#c98f52';
     g.fill();
+    // Each piece is filled on its own so that the grain follows the curves.
+    let along = Math.abs(outline[0][0] * 7 + outline[0][1] * 3) % 5; // vary the start
+    for (let i = 0; i < outline.length / 2 - 1; i++) {
+      const [p, q] = [outline[i], outline[i + 1]];
+      const [r, s] = [outline[outline.length - 2 - i], outline[outline.length - 1 - i]];
+      this.alignGrain(p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), along);
+      along += Math.hypot(q[0] - p[0], q[1] - p[1]);
+      this.tracePath([p, q, r, s]);
+      g.fillStyle = this.wood;
+      g.fill();
+    }
+    this.alignGrain(0, 0, 0);
+    this.tracePath(outline);
     g.strokeStyle = '#7a4a21';
     g.lineWidth = 0.025;
     g.lineJoin = 'round';
     g.stroke();
   }
 
-  marble({ radius, color }) {
-    this.ball(radius, color, marbleTexture);
+  cup({ outline }) {
+    const { g } = this;
+    this.tracePath(outline);
+    g.fillStyle = '#e9f1f6';
+    g.fill();
+    g.strokeStyle = '#3f7396';
+    g.lineWidth = 0.035;
+    g.lineJoin = 'round';
+    g.stroke();
+    // A painted band under the rim, on both walls.
+    const last = outline.length - 1;
+    const mid = outline.length / 2;
+    const mix = ([ax, ay], [bx, by], t) => [ax + (bx - ax) * t, ay + (by - ay) * t];
+    for (const [top, bottom, backTop, backBottom] of [
+      [outline[0], outline[1], outline[last], outline[last - 1]],
+      [outline[mid - 1], outline[mid - 2], outline[mid], outline[mid + 1]],
+    ]) {
+      this.tracePath([
+        mix(top, bottom, 0.15), mix(top, bottom, 0.35),
+        mix(backTop, backBottom, 0.35), mix(backTop, backBottom, 0.15),
+      ]);
+      g.fillStyle = '#3f7396';
+      g.fill();
+    }
   }
 
-  billiard({ radius, number }) {
-    this.ball(radius, number, billiardTexture);
+  marble({ radius, color }, sim, frame, angle) {
+    this.ball(radius, color, marbleTexture, angle);
   }
 
-  ball(radius, key, paint) {
+  billiard({ radius, number }, sim, frame, angle) {
+    this.ball(radius, number, billiardTexture, angle);
+  }
+
+  ball(radius, key, paint, angle) {
     const { g } = this;
     if (!this.balls.has(key)) this.balls.set(key, paint(key));
     g.save();
@@ -164,6 +220,12 @@ export class Renderer {
     g.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     g.lineWidth = 0.02;
     g.stroke();
+    // The shine stays at the top left while the ball rolls.
+    g.rotate(-angle);
+    g.beginPath();
+    g.ellipse(-radius * 0.38, radius * 0.45, radius * 0.26, radius * 0.15, 0.7, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    g.fill();
   }
 
   lamp({ x, y, base, wireX }, sim, frame) {
@@ -258,6 +320,58 @@ export class Renderer {
       g.fillStyle = fill;
       g.fill();
     }
+  }
+
+  car({ dir, color }) {
+    const { g } = this;
+    g.save();
+    g.scale(dir, 1);
+    g.beginPath();
+    g.roundRect(-0.36, -0.08, 0.72, 0.21, 0.05);
+    for (const [i, [x, y]] of [[-0.28, 0.12], [0.15, 0.12], [0.07, 0.36], [-0.23, 0.36]].entries()) {
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    }
+    g.closePath();
+    g.strokeStyle = '#2b2b2b';
+    g.lineWidth = 0.05;
+    g.lineJoin = 'round';
+    g.stroke();
+    g.fillStyle = color;
+    g.fill();
+    g.fillStyle = '#d8ecf5';
+    for (const pane of [
+      [[-0.22, 0.15], [-0.09, 0.15], [-0.09, 0.31], [-0.19, 0.31]],
+      [[-0.05, 0.15], [0.1, 0.15], [0.045, 0.31], [-0.05, 0.31]],
+    ]) {
+      this.tracePath(pane);
+      g.fill();
+    }
+    g.fillStyle = '#ffe28a';
+    g.fillRect(0.3, 0.02, 0.06, 0.07);
+    g.restore();
+  }
+
+  flag({ dir, color }, sim, frame) {
+    const { g } = this;
+    const wave = (x) => 0.035 * (x / 0.35) * Math.sin(x * 9 - (frame / STEP_HZ) * 5);
+    const edge = (y, from, to) => {
+      for (let i = 0; i <= 8; i++) {
+        const x = from + ((to - from) * i) / 8;
+        g.lineTo(dir * x, y + wave(x));
+      }
+    };
+    g.beginPath();
+    edge(0.46, 0, 0.7);
+    g.lineTo(dir * 0.5, 0.23 + wave(0.5));
+    edge(0, 0.7, 0);
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+    g.strokeStyle = '#2b2b2b';
+    g.lineWidth = 0.025;
+    g.lineJoin = 'round';
+    g.stroke();
   }
 
   wheel({ radius }) {

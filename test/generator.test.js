@@ -21,8 +21,7 @@ test('closerThan detects crossing, near and distant lines', () => {
 });
 
 test('no two stages overlap', () => {
-  machines.forEach((machine, seed) => {
-    const stages = [...machine.stages, ...machine.sideStages];
+  machines.forEach(({ stages }, seed) => {
     stages.forEach((a, i) => {
       for (const b of stages.slice(i + 1)) {
         const clash = a.solids.some((p) => b.solids.some((q) => closerThan(p, q, 0.1)));
@@ -34,8 +33,7 @@ test('no two stages overlap', () => {
 
 test('each stage begins where the previous one ends, and only the last is an ending', () => {
   const endings = ENDINGS.map((e) => e.name);
-  const tracks = machines.flatMap((m) => [m.stages, m.sideStages]).filter((t) => t.length);
-  for (const stages of tracks) {
+  for (const { stages } of machines) {
     stages.slice(1).forEach((s, i) => assert.equal(s.in, stages[i].out));
     assert.deepEqual(
       stages.map((s) => endings.includes(s.name)),
@@ -53,19 +51,40 @@ test('waiting objects stay put until they are touched', () => {
   });
 });
 
-test('some machines have side tracks, and they never decide the run', () => {
-  const withSide = machines.filter((m) => m.sideStages.length);
-  assert.ok(withSide.length > 60 && withSide.length < 180, `${withSide.length} of 300`);
-  for (const m of machines) {
-    assert.ok(m.sideStages.every((s) => s.parts.every((p) => p.minor)));
-    assert.ok(m.stages.every((s) => s.parts.every((p) => !p.minor)));
+const balls = (stage) => stage.parts.filter((p) => p.type === 'marble');
+
+test('one marble starts, one is due at the ending, and some machines run two between', () => {
+  let withPairs = 0;
+  for (const { stages } of machines) {
+    assert.equal(balls(stages[0]).length, 1);
+    assert.equal(stages[0].out.marbles, 1);
+    assert.equal(stages.at(-1).in.marbles, 1);
+    if (stages.some((s) => s.out?.marbles > 1)) withPairs++;
   }
+  assert.ok(withPairs > 50, `only ${withPairs} of 300`);
+});
+
+test('a finished run has a single marble at the ending', () => {
+  let finished = 0;
+  machines.slice(0, 80).forEach((machine, seed) => {
+    const sim = new Simulation(machine, String(seed), 1);
+    sim.advanceTo(Infinity);
+    if (sim.finishStep === null) return;
+    finished++;
+    const { box, in: port } = machine.stages.at(-1);
+    const there = sim.marbles.filter((m) => {
+      const { x, y } = m.getPosition();
+      return x > box.minX && x < box.maxX && y > box.minY && y < box.maxY && (x - port.x) * port.dir > 0;
+    });
+    assert.equal(there.length, 1, `seed ${seed}`);
+  });
+  assert.ok(finished > 50);
 });
 
 test('one or two billiard balls whenever there are balls to spare', () => {
   for (const m of machines) {
-    const balls = [...m.stages, ...m.sideStages].flatMap((s) => s.parts).filter((p) => p.type === 'marble');
-    const billiards = balls.filter((p) => p.billiard).length;
-    assert.ok(billiards <= 2 && (balls.length === 1 ? billiards === 0 : billiards >= 1));
+    const all = m.stages.flatMap(balls);
+    const billiards = all.filter((p) => p.billiard).length;
+    assert.ok(billiards <= 2 && (all.length === 1 ? billiards === 0 : billiards >= 1));
   }
 });

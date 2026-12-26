@@ -51,10 +51,10 @@ export function partOutline(part) {
 
 const builders = {
   // A fixed wooden track. `points` is the rolling surface; the wood is on the
-  // given side of it ('left' or 'right' when walking along the points).
+  // given side of it ('left' or 'right' when walking along the points). `look` can replace the wood.
   track(sim, part) {
     const outline = partOutline(part).slice(0, -1);
-    sim.addStatic({ kind: 'track', outline }).createFixture({
+    sim.addStatic({ kind: part.look ?? 'track', outline }).createFixture({
       // A closed chain has no internal seams for a marble to trip on.
       shape: new Chain(outline.map(([x, y]) => new Vec2(x, y)), true),
       friction: 0.5 * sim.noise.range(0.92, 1.08),
@@ -122,7 +122,7 @@ const builders = {
     sim.world.createJoint(new RevoluteJoint({}, sim.ground, body, anchor));
     sim.onTouch(body, () => {
       sim.emit('ring', { x, y: y - 0.5 });
-      sim.finish(part);
+      sim.finish();
     });
   },
 
@@ -138,7 +138,7 @@ const builders = {
         const hit = p.x > minX && p.x < maxX && p.y > y0 && p.y < y1;
         inside[i] = hit ? inside[i] + 1 : 0;
       });
-      if (inside.some((steps) => steps >= 60)) sim.finish(part);
+      if (inside.some((steps) => steps >= 60)) sim.finish();
     });
   },
 };

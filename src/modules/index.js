@@ -23,6 +23,14 @@ export const MIDDLES = [
   step, waves, switchback, zigzag, dominoes,
   seesaw, lever, spring, gate, bucket, car, pulley, elevator, chimes,
 ];
-/** What the generator draws from: wide modules rarely fit, so try them more. */
-export const MIDDLE_POOL = [...MIDDLES, waves, dominoes, dominoes, car, car, spring];
+/**
+ * What the generator draws from. Wide modules rarely fit, so they get extra
+ * tries, and so do the lever and pulley, which can put two marbles in play.
+ */
+export const MIDDLE_POOL = [
+  ...MIDDLES, waves, dominoes, dominoes, car, car, spring, lever, lever, pulley, pulley,
+];
+/** Any number of marbles may arrive at these, but only one leaves. */
+export const RELAYS = [dominoes, car];
+/** Each is set off by a single marble. */
 export const ENDINGS = [cup, bell, lamp, flag, balloon];

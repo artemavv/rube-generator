@@ -210,7 +210,7 @@ export const mechanisms = {
       const chassis = addBody(
         sim, at,
         [box(-0.36, -0.08, 0.36, 0.13), [[-0.28, 0.13], [0.15, 0.13], [0.07, 0.36], [-0.23, 0.36]]],
-        { mass: 0.5, material: p.color, friction: 0.1 },
+        { mass: 0.5, friction: 0.1, look: { kind: 'car', dir, color: p.color } },
       );
       for (const side of [-0.22, 0.22]) {
         const hub = new Vec2(x + side, y + 0.125);
@@ -268,7 +268,7 @@ export const mechanisms = {
         sim.onTouch(rod, () => {
           if (sim.step < quietUntil) return;
           quietUntil = sim.step + 60;
-          sim.emit('chime', { x: at.x, y: at.y - length / 2 });
+          sim.emit('chime', { x: at.x, y: at.y - length / 2, note: i });
         });
       }
     },
@@ -284,7 +284,7 @@ export const mechanisms = {
       sim.addStatic({ kind: 'lamp', ...lamp, base: p.y - 0.6, wireX: p.x });
       addSwitch(sim, p, () => {
         sim.emit('light', lamp);
-        sim.finish(p);
+        sim.finish();
       });
     },
   },
@@ -301,7 +301,10 @@ export const mechanisms = {
         sim, { x: pole + dir * 0.1, y: top - rise - 0.5, dir },
         [[[0, 0], [0.45, 0], [0.45, 0.23], [0, 0.23]], [[0, 0.23], [0.45, 0.23], [0.45, 0.46], [0, 0.46]],
           [[0.45, 0], [0.7, 0], [0.45, 0.23]], [[0.45, 0.46], [0.7, 0.46], [0.45, 0.23]]],
-        { mass: 0.5, material: p.color, ghost: true, fixedRotation: true, linearDamping: 2 },
+        {
+          mass: 0.5, ghost: true, fixedRotation: true, linearDamping: 2,
+          look: { kind: 'flag', dir, color: p.color },
+        },
       );
       const weight = addBody(sim, { x: pole - dir * 0.1, y: top - 0.25, dir }, [box(-0.08, -0.15, 0.08, 0.15)], {
         mass: 1.5, material: 'metal', ghost: true, fixedRotation: true, linearDamping: 2,
@@ -318,7 +321,7 @@ export const mechanisms = {
       sim.onStep(() => {
         if (raised || lift.getJointTranslation() < rise * 0.95) return;
         raised = true;
-        sim.finish(p);
+        sim.finish();
       });
     },
   },
@@ -343,7 +346,7 @@ export const mechanisms = {
       sim.onStep(() => {
         if (away || balloon.getPosition().y < start + 1.5) return;
         away = true;
-        sim.finish(p);
+        sim.finish();
       });
     },
   },

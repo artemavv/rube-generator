@@ -91,9 +91,9 @@ export class Simulation {
     }
   }
 
-  /** Called by an ending. Endings of side tracks don't decide the run. */
-  finish(part) {
-    if (!part.minor && this.finishStep === null) this.emit('finish');
+  /** Called by an ending when it has gone off. */
+  finish() {
+    if (this.finishStep === null) this.emit('finish');
   }
 
   get ended() {
@@ -138,6 +138,11 @@ export class Simulation {
       this.emit('stall');
       this.endStep = this.step;
     }
+  }
+
+  /** Events after one frame, up to and including another. */
+  eventsBetween(from, to) {
+    return this.events.filter((e) => e.step > from && e.step <= to);
   }
 
   /** Outcome as it was known at a given step: 'finish', 'stall' or null. */
