@@ -1,13 +1,13 @@
 import { BELL } from '../sim/parts.js';
 import { STEP_HZ } from '../sim/simulation.js';
-import { marbleTexture, woodTexture, WOOD_PIXELS_PER_UNIT } from './textures.js';
+import { billiardTexture, marbleTexture, woodTexture, WOOD_PIXELS_PER_UNIT } from './textures.js';
 
 export class Renderer {
   constructor(canvas, camera) {
     this.canvas = canvas;
     this.camera = camera;
     this.g = canvas.getContext('2d');
-    this.marbles = new Map();
+    this.balls = new Map(); // painted textures by colour or number
     this.wood = this.g.createPattern(woodTexture(), 'repeat');
     this.wood.setTransform(new DOMMatrix().scale(1 / WOOD_PIXELS_PER_UNIT));
     this.pose = {};
@@ -28,7 +28,7 @@ export class Renderer {
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.camera.apply(g, this.pixelRatio);
 
-    for (const look of sim.statics) this[look.kind](look);
+    for (const look of sim.statics) this[look.kind](look, sim, frame);
     sim.movers.forEach(({ look }, i) => {
       const { x, y, angle } = sim.recorder.pose(i, frame, this.pose);
       g.save();
@@ -40,7 +40,9 @@ export class Renderer {
     for (const overlay of sim.overlays) this[overlay.kind](overlay, sim, frame);
     for (const event of sim.events) {
       const age = (frame - event.step) / STEP_HZ;
-      if (event.type === 'ring' && age >= 0 && age < 1) this.soundWaves(event, age);
+      if (age < 0 || age >= 1) continue;
+      if (event.type === 'ring') this.soundWaves(event, age, 1);
+      if (event.type === 'chime') this.soundWaves(event, age, 0.5);
     }
   }
 
@@ -112,13 +114,13 @@ export class Renderer {
     g.fillRect(x - 0.03, y - 0.18, 0.06, 0.36);
   }
 
-  soundWaves({ x, y }, age) {
+  soundWaves({ x, y }, age, size) {
     const { g } = this;
     g.strokeStyle = `rgba(176, 128, 20, ${0.8 * (1 - age)})`;
     g.lineWidth = 0.04;
     for (const lag of [0, 0.3, 0.6]) {
-      const r = 0.55 + age * 0.9 - lag * 0.6;
-      if (r < 0.5) continue;
+      const r = size * (0.55 + age * 0.9 - lag * 0.6);
+      if (r < size * 0.5) continue;
       for (const side of [0, Math.PI]) {
         g.beginPath();
         g.arc(x, y, r, side - 0.6, side + 0.6);
@@ -143,14 +145,93 @@ export class Renderer {
   }
 
   marble({ radius, color }) {
+    this.ball(radius, color, marbleTexture);
+  }
+
+  billiard({ radius, number }) {
+    this.ball(radius, number, billiardTexture);
+  }
+
+  ball(radius, key, paint) {
     const { g } = this;
-    if (!this.marbles.has(color)) this.marbles.set(color, marbleTexture(color));
-    g.drawImage(this.marbles.get(color), -radius, -radius, radius * 2, radius * 2);
+    if (!this.balls.has(key)) this.balls.set(key, paint(key));
+    g.save();
+    g.scale(1, -1); // images are drawn y down
+    g.drawImage(this.balls.get(key), -radius, -radius, radius * 2, radius * 2);
+    g.restore();
     g.beginPath();
     g.arc(0, 0, radius - 0.01, 0, Math.PI * 2);
     g.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     g.lineWidth = 0.02;
     g.stroke();
+  }
+
+  lamp({ x, y, base, wireX }, sim, frame) {
+    const { g } = this;
+    const event = sim.events.find((e) => e.type === 'light' && e.x === x && e.y === y);
+    const lit = event && event.step <= frame;
+    if (lit) {
+      const reach = 2.6 * Math.min(1, (frame - event.step) / STEP_HZ / 0.25);
+      const glow = g.createRadialGradient(x, y, 0.05, x, y, Math.max(reach, 0.1));
+      glow.addColorStop(0, 'rgba(255, 205, 90, 0.85)');
+      glow.addColorStop(0.35, 'rgba(255, 205, 90, 0.35)');
+      glow.addColorStop(1, 'rgba(255, 205, 90, 0)');
+      g.fillStyle = glow;
+      g.fillRect(x - 3, y - 3, 6, 6);
+    }
+    g.strokeStyle = '#4a5258';
+    g.lineCap = 'round';
+    // The wire from the switch, the foot and the stand.
+    g.lineWidth = 0.03;
+    g.beginPath();
+    g.moveTo(wireX, base + 0.42);
+    g.quadraticCurveTo((x + wireX) / 2, base - 0.1, x, base + 0.02);
+    g.stroke();
+    g.lineWidth = 0.07;
+    g.beginPath();
+    g.moveTo(x - 0.25, base);
+    g.lineTo(x + 0.25, base);
+    g.moveTo(x, base);
+    g.lineTo(x, y - 0.2);
+    g.stroke();
+    g.fillStyle = '#7b858c';
+    g.fillRect(x - 0.09, y - 0.28, 0.18, 0.16);
+    g.beginPath();
+    g.arc(x, y + 0.05, 0.22, 0, Math.PI * 2);
+    g.fillStyle = lit ? '#fff0b3' : '#eef1f3';
+    g.fill();
+    g.strokeStyle = lit ? '#d99a1c' : '#7b858c';
+    g.lineWidth = 0.03;
+    g.stroke();
+    g.beginPath(); // filament
+    g.moveTo(x - 0.06, y - 0.13);
+    g.lineTo(x - 0.06, y + 0.06);
+    g.lineTo(x, y);
+    g.lineTo(x + 0.06, y + 0.06);
+    g.lineTo(x + 0.06, y - 0.13);
+    g.stroke();
+    g.lineCap = 'butt';
+  }
+
+  balloon({ color, string }) {
+    const { g } = this;
+    g.strokeStyle = '#6b6b6b';
+    g.lineWidth = 0.02;
+    g.beginPath();
+    g.moveTo(0, -0.46);
+    g.bezierCurveTo(0.12, -0.8, -0.12, -1.2, 0, -string);
+    g.stroke();
+    g.fillStyle = color;
+    g.beginPath();
+    g.ellipse(0, 0, 0.37, 0.44, 0, 0, Math.PI * 2);
+    g.moveTo(-0.06, -0.52);
+    g.lineTo(0.06, -0.52);
+    g.lineTo(0, -0.42);
+    g.fill();
+    g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    g.beginPath();
+    g.ellipse(-0.14, 0.17, 0.06, 0.12, -0.5, 0, Math.PI * 2);
+    g.fill();
   }
 
   // Material is 'wood', 'metal' or a plain colour.

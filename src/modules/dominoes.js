@@ -23,6 +23,6 @@ export const dominoes = {
     for (let i = 0; i < count; i++) {
       parts.push({ type: 'domino', x: firstX + i * pitch, y: floor });
     }
-    return { parts, out: { x: length, y, dir: 1, speed: [1, 2.6] }, duration: 2.5 + count * 0.15 };
+    return { parts, out: { x: length, y, dir: 1, speed: [1, 2.6], marbles: 1 }, duration: 2.5 + count * 0.15 };
   },
 };

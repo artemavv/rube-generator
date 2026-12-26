@@ -53,7 +53,7 @@ export const lever = {
         { type: 'lever', ...pivot },
         waitingMarble(marbleX, surface(marbleX)),
       ],
-      out: { x: end, y: surface(end), dir: 1, speed: [1, 2] },
+      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: 1 },
       duration: 3,
     };
   },
@@ -82,6 +82,7 @@ export const gate = {
 /** A bucket that tips over when the marble lands in it. */
 export const bucket = {
   name: 'bucket',
+  accepts: ({ marbles }) => marbles === 1, // two side by side would balance it
   plan(rng) {
     const pivot = { x: DROP_X + 0.08, y: -2.2 };
     const floor = pivot.y - 1.15;
@@ -118,7 +119,7 @@ export const car = {
         track([barX, floor + 1.1], [barX, floor + 0.42]),
         { ...waitingMarble(marbleX, floor), y: floor + MARBLE_RADIUS + 0.005 },
       ],
-      out: { x: end, y, dir: 1, speed: [1, 2.2] },
+      out: { x: end, y, dir: 1, speed: [1, 2.2], marbles: 1 },
       duration: 3,
     };
   },
@@ -142,7 +143,7 @@ export const pulley = {
         { type: 'hoist', ...basket, gateY: floor + 0.27 - basket.y, lift: 0.5 },
         waitingMarble(marbleX, surface(marbleX)),
       ],
-      out: { x: end, y: surface(end), dir: 1, speed: [1, 2] },
+      out: { x: end, y: surface(end), dir: 1, speed: [1, 2], marbles: 1 },
       duration: 3,
     };
   },
@@ -175,6 +176,7 @@ export const elevator = {
 /** A spring plunger shoots the marble up over a hill, regaining height. */
 export const spring = {
   name: 'spring',
+  accepts: ({ marbles }) => marbles === 1, // it can't launch the weight of two
   plan(rng) {
     const floor = -1.95;
     const rise = rng.range(0.6, 1);
@@ -196,6 +198,30 @@ export const spring = {
       ],
       out: { x: end, y, dir: 1, speed: [1.2, 3] },
       duration: 3,
+    };
+  },
+};
+
+/** Hanging rods that the marble brushes past. */
+export const chimes = {
+  name: 'chimes',
+  accepts: ({ speed }) => speed[0] >= 1,
+  plan(rng) {
+    const rods = rng.pick([3, 4, 5]);
+    const surface = (x) => -0.6 - SLOPE * (x + 0.4);
+    const x = 2;
+    const y = surface(x) + 0.98;
+    const last = x + (rods - 1) * 0.42;
+    const length = last + rng.range(1, 1.8);
+    const beam = (bx) => [bx, y - SLOPE * (bx - x) + 0.03];
+    return {
+      parts: [
+        track([-0.4, surface(-0.4)], [length, surface(length)]),
+        { type: 'frame', points: [beam(x - 0.25), beam(last + 0.25)] },
+        { type: 'chimes', x, y, rods, slope: SLOPE },
+      ],
+      out: { x: length, y: surface(length), dir: 1, speed: [1.2, 2.6] },
+      duration: 2.8,
     };
   },
 };

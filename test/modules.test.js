@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIDDLES } from '../src/modules/index.js';
+import { ENDINGS, MIDDLES } from '../src/modules/index.js';
 import { benchModule, tryModule } from '../tools/bench.js';
 
-for (const module of MIDDLES) {
-  test(`${module.name} passes a marble on, and only when one arrives`, () => {
-    const { rate } = benchModule(module, 10);
-    assert.ok(rate >= 0.8, `only ${Math.round(rate * 100)}% got through`);
+for (const module of [...MIDDLES, ...ENDINGS]) {
+  test(`${module.name} works when a marble arrives, and only then`, () => {
+    const { rate } = benchModule(module, 30);
+    // Some jam on purpose: see JAM_CHANCE.
+    assert.ok(rate >= 0.75, `only ${Math.round(rate * 100)}% got through`);
     for (const dir of [1, -1]) {
-      assert.equal(tryModule(module, 0, dir, 1).exit, null, 'a marble left on its own');
+      assert.equal(tryModule(module, 0, dir, 1).exit, null, 'it went off on its own');
     }
   });
 }

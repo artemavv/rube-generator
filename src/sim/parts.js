@@ -68,7 +68,7 @@ const builders = {
   },
 
   // `waiting` marbles sit still until something pushes them.
-  marble(sim, { x, y, color, waiting = false, speed = 0 }) {
+  marble(sim, { x, y, color, billiard, waiting = false, speed = 0 }) {
     const { noise } = sim;
     const body = sim.addMover(
       {
@@ -77,11 +77,13 @@ const builders = {
         angularDamping: noise.range(0.2, 0.35), // stands in for rolling resistance
         bullet: true,
       },
-      { kind: 'marble', radius: MARBLE_RADIUS, color },
+      billiard
+        ? { kind: 'billiard', radius: MARBLE_RADIUS, number: billiard }
+        : { kind: 'marble', radius: MARBLE_RADIUS, color },
     );
     body.createFixture({
       shape: new Circle(MARBLE_RADIUS),
-      density: 2.5,
+      density: billiard ? 3.2 : 2.5,
       friction: 0.5,
       restitution: 0.3 * noise.range(0.9, 1.1),
     });
@@ -105,7 +107,8 @@ const builders = {
   },
 
   // Hangs from (x, y); the run finishes when a marble strikes it.
-  bell(sim, { x, y }) {
+  bell(sim, part) {
+    const { x, y } = part;
     const anchor = new Vec2(x, y);
     const body = sim.addMover({ position: anchor, angularDamping: 0.8 }, { kind: 'bell' });
     // Split at the waist, because collision polygons must be convex.
@@ -119,13 +122,13 @@ const builders = {
     sim.world.createJoint(new RevoluteJoint({}, sim.ground, body, anchor));
     sim.onTouch(body, () => {
       sim.emit('ring', { x, y: y - 0.5 });
-      if (sim.finishStep === null) sim.emit('finish');
+      sim.finish(part);
     });
   },
 
   // The run finishes once any marble has stayed inside for half a second.
-  goal(sim, { points }) {
-    const [[x0, y0], [x1, y1]] = points;
+  goal(sim, part) {
+    const [[x0, y0], [x1, y1]] = part.points;
     const [minX, maxX] = [Math.min(x0, x1), Math.max(x0, x1)];
     const inside = sim.marbles.map(() => 0);
     sim.onStep(() => {
@@ -135,7 +138,7 @@ const builders = {
         const hit = p.x > minX && p.x < maxX && p.y > y0 && p.y < y1;
         inside[i] = hit ? inside[i] + 1 : 0;
       });
-      if (inside.some((steps) => steps >= 60)) sim.emit('finish');
+      if (inside.some((steps) => steps >= 60)) sim.finish(part);
     });
   },
 };

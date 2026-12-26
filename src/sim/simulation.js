@@ -7,7 +7,7 @@ const DT = 1 / STEP_HZ;
 const GRAVITY = 10;
 const MAX_STEPS = 60 * STEP_HZ;
 const STALL_STEPS = 3 * STEP_HZ;
-const COAST_STEPS = 2 * STEP_HZ; // keep simulating briefly after the finish
+const COAST_STEPS = 3 * STEP_HZ; // keep simulating briefly after the finish
 const SETTLE_STEPS = 1.5 * STEP_HZ;
 const STILL_SPEED = 0.05;
 
@@ -89,6 +89,11 @@ export class Simulation {
       this.finishStep = this.step;
       this.endStep = Math.min(this.step + COAST_STEPS, MAX_STEPS);
     }
+  }
+
+  /** Called by an ending. Endings of side tracks don't decide the run. */
+  finish(part) {
+    if (!part.minor && this.finishStep === null) this.emit('finish');
   }
 
   get ended() {

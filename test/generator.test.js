@@ -21,7 +21,8 @@ test('closerThan detects crossing, near and distant lines', () => {
 });
 
 test('no two stages overlap', () => {
-  machines.forEach(({ stages }, seed) => {
+  machines.forEach((machine, seed) => {
+    const stages = [...machine.stages, ...machine.sideStages];
     stages.forEach((a, i) => {
       for (const b of stages.slice(i + 1)) {
         const clash = a.solids.some((p) => b.solids.some((q) => closerThan(p, q, 0.1)));
@@ -33,7 +34,8 @@ test('no two stages overlap', () => {
 
 test('each stage begins where the previous one ends, and only the last is an ending', () => {
   const endings = ENDINGS.map((e) => e.name);
-  for (const { stages } of machines) {
+  const tracks = machines.flatMap((m) => [m.stages, m.sideStages]).filter((t) => t.length);
+  for (const stages of tracks) {
     stages.slice(1).forEach((s, i) => assert.equal(s.in, stages[i].out));
     assert.deepEqual(
       stages.map((s) => endings.includes(s.name)),
@@ -49,4 +51,21 @@ test('waiting objects stay put until they are touched', () => {
   sim.movers.forEach(({ look }, i) => {
     if (look.kind === 'domino') assert.deepEqual(sim.recorder.pose(i, 120), sim.recorder.pose(i, 0));
   });
+});
+
+test('some machines have side tracks, and they never decide the run', () => {
+  const withSide = machines.filter((m) => m.sideStages.length);
+  assert.ok(withSide.length > 60 && withSide.length < 180, `${withSide.length} of 300`);
+  for (const m of machines) {
+    assert.ok(m.sideStages.every((s) => s.parts.every((p) => p.minor)));
+    assert.ok(m.stages.every((s) => s.parts.every((p) => !p.minor)));
+  }
+});
+
+test('one or two billiard balls whenever there are balls to spare', () => {
+  for (const m of machines) {
+    const balls = [...m.stages, ...m.sideStages].flatMap((s) => s.parts).filter((p) => p.type === 'marble');
+    const billiards = balls.filter((p) => p.billiard).length;
+    assert.ok(billiards <= 2 && (balls.length === 1 ? billiards === 0 : billiards >= 1));
+  }
 });

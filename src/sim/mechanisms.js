@@ -4,6 +4,21 @@
 import { Circle, Polygon, PrismaticJoint, PulleyJoint, RevoluteJoint, Vec2 } from 'planck';
 
 const RAD = Math.PI / 180;
+const MARBLE_MASS = 0.227;
+
+/** How often a mechanism is seized. Raise it to make more runs fail. */
+const JAM_CHANCE = 0.12;
+
+/**
+ * Friction in a moving joint, drawn anew for every attempt. `limit` is roughly
+ * the most that a marble can overcome. Usually the friction is well below it,
+ * but now and then the joint is seized.
+ */
+function stickiness(sim, limit) {
+  const jammed = sim.noise.next() < JAM_CHANCE;
+  return limit * (jammed ? 2 : 0.3 * sim.noise.next());
+}
+
 const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const sweep = ({ x, y, dir }, x0, y0, x1, y1) => {
   const corners = box(x0, y0, x1, y1).map(([px, py]) => [x + dir * px, y + py]);
@@ -20,11 +35,11 @@ function area(points) {
 }
 
 /** A moving body made of convex polygons, with a total mass in marble units. */
-function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4, ...def }) {
+function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4, ghost = false, look, ...def }) {
   const shapes = polygons.map((points) => points.map(([px, py]) => [px * dir, py]));
   const body = sim.addMover(
     { position: new Vec2(x, y), ...def },
-    { kind: 'shape', polygons: shapes, material },
+    look ?? { kind: 'shape', polygons: shapes, material },
   );
   const density = (mass * MARBLE_MASS) / shapes.reduce((sum, s) => sum + area(s), 0);
   for (const points of shapes) {
@@ -33,22 +48,25 @@ function addBody(sim, { x, y, dir }, polygons, { mass, material, friction = 0.4,
       density,
       friction: friction * sim.noise.range(0.92, 1.08),
       restitution: 0.1,
+      filterMaskBits: ghost ? 0 : 0xffff, // ghosts pass through everything
     });
   }
   return body;
 }
-const MARBLE_MASS = 0.227;
-
 /** Pins a body at a point. Positive angles tip the body backwards. */
-function hinge(sim, body, { x, y, dir }, min, max) {
+function hinge(sim, body, { x, y, dir }, min, max, friction = 0) {
   const limits = dir > 0 ? [min, max] : [-max, -min];
-  sim.world.createJoint(
+  const joint = sim.world.createJoint(
     new RevoluteJoint(
-      { enableLimit: true, lowerAngle: limits[0] * RAD, upperAngle: limits[1] * RAD },
+      {
+        enableLimit: true, lowerAngle: limits[0] * RAD, upperAngle: limits[1] * RAD,
+        enableMotor: true, motorSpeed: 0, maxMotorTorque: friction,
+      },
       sim.ground, body, new Vec2(x, y),
     ),
   );
   sim.overlays.push({ kind: 'pin', x, y });
+  return joint;
 }
 
 /** Lets a body slide along an axis between two distances from where it is. */
@@ -60,6 +78,8 @@ function slide(sim, body, axis, min, max, extra = {}) {
     ),
   );
 }
+
+const brake = (force) => ({ enableMotor: true, motorSpeed: 0, maxMotorForce: force });
 
 /** Joins two bodies by a rope over one or two wheels. Anchors are body-local. */
 function rope(sim, a, anchorA, b, anchorB, wheels) {
@@ -87,7 +107,7 @@ export const mechanisms = {
       const plank = addBody(sim, p, [box(-1.23, -0.04, 1.1, 0.04)], {
         mass: 0.8, material: 'wood', friction: 0.5, angularDamping: 0.6,
       });
-      hinge(sim, plank, p, -14, 4);
+      hinge(sim, plank, p, -14, 4, stickiness(sim, 5));
     },
   },
 
@@ -105,7 +125,7 @@ export const mechanisms = {
         ],
         { mass: 1.5, material: 'wood', angularDamping: 1 },
       );
-      hinge(sim, arm, p, 0, 21);
+      hinge(sim, arm, p, 0, 21, stickiness(sim, 3.5));
     },
   },
 
@@ -116,7 +136,7 @@ export const mechanisms = {
       const flap = addBody(sim, p, [box(-0.035, -0.64, 0.035, 0)], {
         mass: 0.3, material: 'metal', friction: 0.1, angularDamping: 0.8,
       });
-      hinge(sim, flap, p, -10, 100);
+      hinge(sim, flap, p, -10, 100, stickiness(sim, 0.65));
     },
   },
 
@@ -133,7 +153,7 @@ export const mechanisms = {
         ],
         { mass: 1, material: 'metal', friction: 0.2, angularDamping: 0.6 },
       );
-      hinge(sim, bucket, p, -125, 0);
+      hinge(sim, bucket, p, -125, 0, stickiness(sim, 0.35));
     },
   },
 
@@ -149,7 +169,7 @@ export const mechanisms = {
         mass: 1.25, material: 'metal', linearDamping: 1.2, fixedRotation: true,
       });
       const up = new Vec2(0, 1);
-      slide(sim, platform, up, -travel, 0);
+      slide(sim, platform, up, -travel, 0, brake(stickiness(sim, 1.2)));
       slide(sim, weight, up, 0, travel);
       rope(sim, platform, [-dir * 0.31, 0.05], weight, [0, 0.2], [
         { x: x - dir * 0.56, y: y + 0.32, r: 0.25 },
@@ -172,7 +192,7 @@ export const mechanisms = {
         mass: 1.15, material: 'metal', friction: 0.1, linearDamping: 1, fixedRotation: true,
       });
       const up = new Vec2(0, 1);
-      slide(sim, basket, up, -lift, 0);
+      slide(sim, basket, up, -lift, 0, brake(stickiness(sim, 2.6)));
       slide(sim, gate, up, 0, lift);
       rope(sim, basket, [dir * 0.42, 0.35], gate, [0, 0.25], [
         { x: x + dir * 0.57, y: y + 0.45, r: 0.15 },
@@ -212,7 +232,7 @@ export const mechanisms = {
       const joint = slide(sim, plunger, new Vec2(dir, 0), 0, stroke, {
         enableMotor: true, motorSpeed: -0.1, maxMotorForce: 50,
       });
-      const power = stiffness * sim.noise.range(0.96, 1.04);
+      const power = stiffness - stickiness(sim, stiffness * 0.33);
       let released = false;
       sim.onTouch(plunger, () => {
         if (released) return;
@@ -232,4 +252,113 @@ export const mechanisms = {
       });
     },
   },
+
+  // Metal rods of different lengths hanging from (x, y) onwards.
+  chimes: {
+    outline: (p) => sweep(p, -0.3, -0.85, (p.rods - 1) * 0.42 + 0.7, 0.08),
+    build(sim, p) {
+      for (let i = 0; i < p.rods; i++) {
+        const at = { x: p.x + p.dir * i * 0.42, y: p.y - i * 0.42 * p.slope, dir: p.dir };
+        const length = 0.82 - 0.05 * (i % 4);
+        const rod = addBody(sim, at, [box(-0.025, -length, 0.025, 0)], {
+          mass: 0.12, material: 'metal', friction: 0.05, angularDamping: 0.6,
+        });
+        hinge(sim, rod, at, -100, 100);
+        let quietUntil = 0;
+        sim.onTouch(rod, () => {
+          if (sim.step < quietUntil) return;
+          quietUntil = sim.step + 60;
+          sim.emit('chime', { x: at.x, y: at.y - length / 2 });
+        });
+      }
+    },
+  },
+
+  // The three endings below share a switch: a paddle at (x, y), at the end of
+  // a track, that works once a marble has pushed it over.
+
+  lamp: {
+    outline: (p) => sweep(p, 0.75, -0.6, 1.65, 1.3),
+    build(sim, p) {
+      const lamp = { x: p.x + p.dir * 1.2, y: p.y + 0.75 };
+      sim.addStatic({ kind: 'lamp', ...lamp, base: p.y - 0.6, wireX: p.x });
+      addSwitch(sim, p, () => {
+        sim.emit('light', lamp);
+        sim.finish(p);
+      });
+    },
+  },
+
+  flag: {
+    outline: (p) => sweep(p, 0.75, -0.9, 2, 1.95),
+    build(sim, p) {
+      const { dir } = p;
+      const pole = p.x + dir * 1.15;
+      const rise = 1.9;
+      const top = p.y + 1.7;
+      sim.addStatic({ kind: 'frame', points: [[pole, p.y - 0.9], [pole, top]] });
+      const flag = addBody(
+        sim, { x: pole + dir * 0.1, y: top - rise - 0.5, dir },
+        [[[0, 0], [0.45, 0], [0.45, 0.23], [0, 0.23]], [[0, 0.23], [0.45, 0.23], [0.45, 0.46], [0, 0.46]],
+          [[0.45, 0], [0.7, 0], [0.45, 0.23]], [[0.45, 0.46], [0.7, 0.46], [0.45, 0.23]]],
+        { mass: 0.5, material: p.color, ghost: true, fixedRotation: true, linearDamping: 2 },
+      );
+      const weight = addBody(sim, { x: pole - dir * 0.1, y: top - 0.25, dir }, [box(-0.08, -0.15, 0.08, 0.15)], {
+        mass: 1.5, material: 'metal', ghost: true, fixedRotation: true, linearDamping: 2,
+      });
+      const up = new Vec2(0, 1);
+      const latch = slide(sim, weight, up, -rise, 0, brake(100));
+      const lift = slide(sim, flag, up, 0, rise);
+      rope(sim, flag, [0, 0.46], weight, [0, 0.15], [{ x: pole, y: top + 0.02, r: 0.1 }]);
+      addSwitch(sim, p, () => {
+        latch.enableMotor(false);
+        weight.setAwake(true);
+      });
+      let raised = false;
+      sim.onStep(() => {
+        if (raised || lift.getJointTranslation() < rise * 0.95) return;
+        raised = true;
+        sim.finish(p);
+      });
+    },
+  },
+
+  balloon: {
+    outline: (p) => sweep(p, 0.75, -0.6, 1.7, 1.75),
+    build(sim, p) {
+      const x = p.x + p.dir * 1.2;
+      const start = p.y + 1.25;
+      sim.addStatic({ kind: 'frame', points: [[x - 0.25, p.y - 0.55], [x + 0.25, p.y - 0.55]] });
+      const balloon = sim.addMover(
+        { position: new Vec2(x, start), gravityScale: 0, linearDamping: 0.8, fixedRotation: true },
+        { kind: 'balloon', color: p.color, string: 1.35 + 0.4 },
+      );
+      balloon.createFixture({ shape: new Circle(0.38), density: 0.05, filterMaskBits: 0 });
+      addSwitch(sim, p, () => {
+        balloon.setGravityScale(-0.16); // lighter than air
+        balloon.setLinearVelocity(new Vec2(sim.noise.range(-0.3, 0.3), 0.1));
+        sim.emit('release', { x, y: start });
+      });
+      let away = false;
+      sim.onStep(() => {
+        if (away || balloon.getPosition().y < start + 1.5) return;
+        away = true;
+        sim.finish(p);
+      });
+    },
+  },
 };
+
+function addSwitch(sim, p, onTrip) {
+  const paddle = addBody(sim, p, [box(-0.03, 0.03, 0.03, 0.44)], {
+    mass: 0.15, material: '#c0392b', friction: 0.1,
+  });
+  // The friction holds the paddle where it was put.
+  const joint = hinge(sim, paddle, p, -35, 10, 0.06);
+  let tripped = false;
+  sim.onStep(() => {
+    if (tripped || joint.getJointAngle() * p.dir > -12 * RAD) return;
+    tripped = true;
+    onTrip();
+  });
+}

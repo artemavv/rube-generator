@@ -16,7 +16,7 @@ let slowest = 0;
 function furthestStage(sim, stages) {
   let best = 0;
   sim.movers.forEach(({ look }, m) => {
-    if (look.kind !== 'marble') return;
+    if (look.kind !== 'marble' && look.kind !== 'billiard') return;
     const from = sim.recorder.pose(m, 0);
     for (let f = 0; f < sim.recorder.length; f += 6) {
       const { x, y } = sim.recorder.pose(m, f);
@@ -53,6 +53,7 @@ for (let n = first; n < first + count; n++) {
   if (finished) {
     const seconds = sim.finishStep / STEP_HZ;
     durations.push(seconds);
+    if (seconds < 10) failures.unshift(`seed ${seed}: finished too soon, in ${seconds.toFixed(1)} s: ${stages.map((s) => s.name)}`);
     estimateErrors.push(seconds / stages.reduce((sum, s) => sum + s.duration, 0));
   } else {
     const what = sim.events.some((e) => e.type === 'lost') ? 'lost' : 'stuck';

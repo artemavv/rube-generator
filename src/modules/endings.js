@@ -44,3 +44,29 @@ export const bell = {
     };
   },
 };
+
+/** A track to a switch, which sets off the device standing behind it. */
+const switched = (name, duration) => ({
+  name,
+  plan(rng) {
+    const length = rng.range(2.4, 3.4);
+    const surface = (x) => -0.6 - 0.15 * (x + 0.4);
+    const paddleX = length - 0.4;
+    return {
+      parts: [
+        {
+          type: 'track',
+          side: 'right',
+          points: [[-0.4, surface(-0.4)], [length, surface(length)], [length, surface(length) + 0.5]],
+        },
+        { type: name, x: paddleX, y: surface(paddleX) },
+      ],
+      out: null,
+      duration,
+    };
+  },
+});
+
+export const lamp = switched('lamp', 2.5);
+export const flag = switched('flag', 4);
+export const balloon = switched('balloon', 4);
