@@ -10,9 +10,14 @@ const camera = new Camera();
 const renderer = new Renderer(canvas, camera);
 let playback;
 
+function fitView() {
+  const headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
+  camera.fit(playback.machine.bounds, headerBottom);
+}
+
 function generate(seed) {
   playback = new Playback(generateMachine(seed), seed);
-  camera.fit(playback.machine.bounds);
+  fitView();
 }
 
 $('seed-form').addEventListener('submit', (e) => {
@@ -26,7 +31,7 @@ const actions = {
   reset: () => playback.reset(),
   back: () => playback.skip(-5),
   forward: () => playback.skip(5),
-  fit: () => camera.fit(playback.machine.bounds),
+  fit: fitView,
 };
 for (const [id, action] of Object.entries(actions)) $(id).addEventListener('click', action);
 

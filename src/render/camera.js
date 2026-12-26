@@ -16,8 +16,9 @@ export class Camera {
     this.height = height;
   }
 
-  /** Shows the whole box, clear of the toolbars at the top and bottom. */
-  fit({ minX, maxX, minY, maxY }, inset = { top: 72, bottom: 84, side: 32 }) {
+  /** Shows the whole box, below a header that ends `headerBottom` pixels down. */
+  fit({ minX, maxX, minY, maxY }, headerBottom) {
+    const inset = { top: headerBottom + 20, bottom: 32, side: 32 };
     const w = Math.max(this.width - inset.side * 2, 50);
     const h = Math.max(this.height - inset.top - inset.bottom, 50);
     this.scale = Math.min(w / (maxX - minX), h / (maxY - minY));

@@ -8,7 +8,8 @@ const GRAVITY = 10;
 const MAX_STEPS = 60 * STEP_HZ;
 const STALL_STEPS = 3 * STEP_HZ;
 const COAST_STEPS = 2 * STEP_HZ; // keep simulating briefly after the finish
-const STILL_SPEED = 0.02;
+const SETTLE_STEPS = 1.5 * STEP_HZ;
+const STILL_SPEED = 0.05;
 
 /**
  * One attempt at running a machine. Only ever moves forward; past frames are
@@ -24,6 +25,8 @@ export class Simulation {
     this.world = new World({ gravity: new Vec2(0, -GRAVITY) });
     this.statics = []; // looks of things that never move
     this.movers = []; // { body, look }, in recorder order
+    this.marbles = []; // bodies, for the parts that react to marbles
+    this.starters = []; // bodies that set off at time zero
     this.hooks = [];
     this.events = []; // { step, type, ... } in time order
     this.step = 0;
@@ -32,10 +35,24 @@ export class Simulation {
     this.stillSteps = 0;
 
     machine.build(this);
+    this.settle();
 
     this.bodies = this.movers.map((m) => m.body);
     this.recorder = new Recorder(this.bodies.length);
     this.recorder.push(this.bodies);
+  }
+
+  /**
+   * Lets waiting objects come to rest before the run begins. Left alone, they
+   * would wobble when their first contact with the floor wakes them up.
+   */
+  settle() {
+    for (const body of this.starters) body.setActive(false);
+    for (let i = 0; i < SETTLE_STEPS; i++) this.world.step(DT, 8, 4);
+    for (const { body } of this.movers) {
+      if (!this.starters.includes(body)) body.setAwake(false);
+    }
+    for (const body of this.starters) body.setActive(true);
   }
 
   addStatic(look) {

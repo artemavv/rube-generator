@@ -1,27 +1,73 @@
-// Runs many seeds without a browser: node tools/batch.js [count] [firstSeed]
+// Runs many seeds without a browser and reports how they went:
+//   node tools/batch.js [count] [firstSeed]
 import { generateMachine } from '../src/generator/index.js';
 import { Simulation, STEP_HZ } from '../src/sim/simulation.js';
 
 const count = Number(process.argv[2] ?? 100);
 const first = Number(process.argv[3] ?? 1);
 const durations = [];
-const failed = [];
-const started = performance.now();
+const estimateErrors = [];
+const failures = [];
+const stats = {}; // per module: how often a marble reached it, and got no further
+let layoutMs = 0;
+let slowest = 0;
 
-for (let seed = first; seed < first + count; seed++) {
-  const sim = new Simulation(generateMachine(String(seed)), String(seed), 1);
+/** Index of the last stage that any marble got into. */
+function furthestStage(sim, stages) {
+  let best = 0;
+  sim.movers.forEach(({ look }, m) => {
+    if (look.kind !== 'marble') return;
+    const from = sim.recorder.pose(m, 0);
+    for (let f = 0; f < sim.recorder.length; f += 6) {
+      const { x, y } = sim.recorder.pose(m, f);
+      if (Math.hypot(x - from.x, y - from.y) < 0.1) continue; // not released yet
+      for (let i = stages.length - 1; i > best; i--) {
+        const b = stages[i].box;
+        const entry = stages[i].in;
+        const entered = (x - entry.x) * entry.dir > 0.1 || y < entry.y - 0.4;
+        if (entered && x > b.minX && x < b.maxX && y > b.minY && y < b.maxY) best = i;
+      }
+    }
+  });
+  return best;
+}
+
+for (let n = first; n < first + count; n++) {
+  const seed = String(n);
+  const t = performance.now();
+  const machine = generateMachine(seed);
+  const ms = performance.now() - t;
+  layoutMs += ms;
+  slowest = Math.max(slowest, ms);
+  const sim = new Simulation(machine, seed, 1);
   sim.advanceTo(Infinity);
-  if (sim.finishStep !== null) {
-    durations.push(sim.finishStep / STEP_HZ);
+
+  const { stages } = machine;
+  const finished = sim.finishStep !== null;
+  const reached = finished ? stages.length - 1 : furthestStage(sim, stages);
+  for (let i = 0; i <= reached; i++) {
+    const s = (stats[stages[i].name] ??= { reached: 0, failed: 0 });
+    s.reached++;
+    if (!finished && i === reached) s.failed++;
+  }
+  if (finished) {
+    const seconds = sim.finishStep / STEP_HZ;
+    durations.push(seconds);
+    estimateErrors.push(seconds / stages.reduce((sum, s) => sum + s.duration, 0));
   } else {
-    const p = sim.recorder.pose(0, sim.recorder.length - 1);
-    failed.push(`seed ${seed}: marble at (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+    const what = sim.events.some((e) => e.type === 'lost') ? 'lost' : 'stuck';
+    const after = stages[reached - 1]?.name;
+    failures.push(`seed ${seed}: ${what} in stage ${reached}/${stages.length - 1} ${stages[reached].name} (after ${after})`);
   }
 }
 
-durations.sort((a, b) => a - b);
-const at = (q) => durations[Math.floor(q * (durations.length - 1))]?.toFixed(1);
+const quantiles = (list) => {
+  const sorted = list.toSorted((a, b) => a - b);
+  return [0, 0.5, 1].map((q) => sorted[Math.floor(q * (sorted.length - 1))]?.toFixed(2)).join(' / ');
+};
 console.log(`finished ${durations.length}/${count}`);
-console.log(`duration s: min ${at(0)}, median ${at(0.5)}, max ${at(1)}`);
-console.log(`${((performance.now() - started) / count).toFixed(1)} ms per run`);
-for (const line of failed.slice(0, 10)) console.log(line);
+console.log(`seconds (min / median / max): ${quantiles(durations)}`);
+console.log(`actual vs estimated duration: ${quantiles(estimateErrors)}`);
+console.log(`layout: ${(layoutMs / count).toFixed(1)} ms on average, ${slowest.toFixed(0)} ms at worst`);
+console.table(stats);
+for (const line of failures.slice(0, 15)) console.log(line);

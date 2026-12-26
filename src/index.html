@@ -9,13 +9,14 @@
   body { font: 15px/1.2 system-ui, sans-serif; color: #2b2118; }
   #stage { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #stage.dragging { cursor: grabbing; }
+  header {
+    position: fixed; top: 14px; left: 14px; right: 14px; pointer-events: none;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+  }
   .bar {
-    position: fixed; left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
     background: #fff; border: 1px solid #d8c9b6; border-radius: 10px; white-space: nowrap;
   }
-  .top { top: 14px; }
-  .bottom { bottom: 14px; }
   label { padding-left: 4px; }
   button, input {
     font: inherit; color: inherit; height: 36px; padding: 0 14px;
@@ -37,21 +38,23 @@
 </head>
 <body>
 <canvas id="stage"></canvas>
-<form id="seed-form" class="bar top">
-  <label for="seed">Seed</label>
-  <input id="seed" type="number" step="1" min="0" max="999999999" value="1" required>
-  <button class="primary">Generate</button>
-</form>
-<div class="bar bottom">
-  <button id="reset" title="Reset (R)">Reset</button>
-  <button id="back" title="Back 5 seconds (←)">−5 s</button>
-  <button id="play" class="primary" title="Start or pause (Space)">Start</button>
-  <button id="forward" title="Forward 5 seconds (→)">+5 s</button>
-  <button id="fit" title="Show the whole machine (F)">Fit view</button>
-  <span id="time"></span>
-  <span id="attempt"></span>
-  <span id="outcome" role="status"></span>
-</div>
+<header>
+  <form id="seed-form" class="bar">
+    <label for="seed">Seed</label>
+    <input id="seed" type="number" step="1" min="0" max="999999999" value="1" required>
+    <button class="primary">Generate</button>
+  </form>
+  <div class="bar">
+    <button id="reset" title="Reset (R)">Reset</button>
+    <button id="back" title="Back 5 seconds (←)">−5 s</button>
+    <button id="play" class="primary" title="Start or pause (Space)">Start</button>
+    <button id="forward" title="Forward 5 seconds (→)">+5 s</button>
+    <button id="fit" title="Show the whole machine (F)">Fit view</button>
+    <span id="time"></span>
+    <span id="attempt"></span>
+    <span id="outcome" role="status"></span>
+  </div>
+</header>
 <script>/*APP*/</script>
 </body>
 </html>
